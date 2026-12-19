@@ -186,8 +186,19 @@ class ActionValidator:
                 number("width_mm", positive=True)
         if action_type in {ActionType.ADD_WIRE, ActionType.ADD_BUS}:
             required(["start", "end"])
-            coordinate_pair("start")
-            coordinate_pair("end")
+            for key in ("start", "end"):
+                value = p.get(key)
+                if action_type != ActionType.ADD_WIRE or not isinstance(value, dict):
+                    coordinate_pair(key)
+                    continue
+                unit = value.get("unit", 1)
+                if (set(value) - {"reference", "pin", "unit"}
+                        or type(unit) is not int or unit < 1
+                        or not all(isinstance(value.get(k), str) and value[k].strip()
+                                   for k in ("reference", "pin"))):
+                    errors.append(cls._error("invalid_parameter_type",
+                        f"Invalid pin endpoint '{key}'. Supply reference, pin and optional unit.",
+                        action, parameter=key))
         if action_type == ActionType.ADD_JUNCTION:
             required(["x", "y"])
             number("x")

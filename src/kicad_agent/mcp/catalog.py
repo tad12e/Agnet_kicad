@@ -19,6 +19,8 @@ from ..agent.tools import (
     SCHEMATIC_READ_SCHEMA,
     SCHEMATIC_WRITE_SCHEMA,
 )
+from .engineering import TOOLS as ENGINEERING_TOOLS
+from .design_tools import TOOLS as DESIGN_TOOLS
 from .session import SESSION_TOOLS_SCHEMA, TIER2_TOOLS_SCHEMA
 
 
@@ -78,13 +80,13 @@ CAPABILITY_GROUPS: Tuple[CapabilityGroup, ...] = (
         id="automation",
         title="Automation",
         description="Run a complete design task through the built-in planning agent.",
-        tool_names=_names(TIER2_TOOLS_SCHEMA),
+        tool_names=_names(TIER2_TOOLS_SCHEMA, DESIGN_TOOLS),
     ),
     CapabilityGroup(
         id="schematic-inspection",
         title="Schematic inspection",
         description="Inspect symbols, connectivity, and electrical rules in schematics.",
-        tool_names=_names(SCHEMATIC_READ_SCHEMA),
+        tool_names=_names(ENGINEERING_TOOLS, SCHEMATIC_READ_SCHEMA),
     ),
     CapabilityGroup(
         id="schematic-editing",
@@ -113,6 +115,8 @@ CAPABILITY_GROUPS_BY_ID: Mapping[str, CapabilityGroup] = MappingProxyType(
 _catalog_tool_names = _names(
     SESSION_TOOLS_SCHEMA,
     TIER2_TOOLS_SCHEMA,
+    DESIGN_TOOLS,
+    ENGINEERING_TOOLS,
     ALL_TOOLS_SCHEMA,
 )
 

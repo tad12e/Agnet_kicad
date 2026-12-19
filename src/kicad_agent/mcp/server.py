@@ -8,8 +8,7 @@ Usage:
     python -m kicad_agent.mcp.server [--backend sexpr|ipc|auto]
                                      [--sch FILE] [--pcb FILE]
 
-Tools: 8 session tools (open/save/info/snapshot/resume/approval), 18 PCB primitives, 12
-schematic primitives, and run_design_task (Tier 2 whole-job agent).
+Use tools/list to discover the current session and engineering tools.
 """
 
 from __future__ import annotations
@@ -61,9 +60,12 @@ def build_server(session: MCPSession) -> Server:
         ]
 
     @server.call_tool()
-    async def call_tool(name: str, arguments: Dict[str, Any]) -> List[types.TextContent]:
+    async def call_tool(name: str, arguments: Dict[str, Any]) -> types.CallToolResult:
         result = session.dispatch(name, arguments or {})
-        return [types.TextContent(type="text", text=json.dumps(result, default=str))]
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=json.dumps(result, default=str))],
+            isError=result.get("status") == "error",
+        )
 
     return server
 

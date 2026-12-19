@@ -3,8 +3,9 @@
 Checks that every wire/bus segment endpoint lands on a pin tip, a
 junction dot, a label anchor, or a fellow wire end (elbows OK, 3+-way
 meets without a junction dot and dangling ends are failures).
-Unconnected pins and unresolvable libraries are warnings, never failures:
-legitimate no-connects exist and KiCad may simply not be installed.
+Unconnected pins remain non-blocking warnings. Unresolved symbol geometry or
+missing document text makes verification incomplete, not passed. These checks
+establish endpoint geometry only, not full ERC or circuit correctness.
 """
 
 from __future__ import annotations
@@ -53,32 +54,23 @@ class SchematicConnectivityVerifier(BaseVerifier):
                 details={"error": str(result.error)},
             )
 
-        text = self._load_text(expected)
-        if text is None:
-            # Some legacy schematic-capable adapters cannot expose document
-            # text, but do return a normalized wire snapshot.  Validate that
-            # snapshot rather than treating execution success as proof.
-            snapshot = expected.get("action_result", {}) if expected else {}
-            start = action.parameters.get("start")
-            end = action.parameters.get("end")
-            if (
-                action.action_type.value in {"add_wire", "add_bus"}
-                and isinstance(snapshot, dict)
-                and snapshot.get("start") == start
-                and snapshot.get("end") == end
-            ):
-                return VerificationResult(
-                    verifier_name=self.name,
-                    passed=True,
-                    message="Wire endpoints verified from backend post-action snapshot.",
-                    details={"evidence_source": "backend_post_action_snapshot"},
-                    outcome="passed",
-                )
-            return VerificationResult(
-                verifier_name=self.name,
-                passed=False,
-                message="No schematic text available (expected['schematic_text'] "
-                "or expected['state']['file'])",
+        try:
+            text = self._load_text(expected)
+        except OSError as e:
+            return VerificationResult.not_verifiable(
+                self.name,
+                f"Cannot read schematic text for endpoint-geometry verification: {e}",
+                details={"verification_scope": "endpoint_geometry", "error": str(e)},
+            )
+        if text is None or not text.strip():
+            # Matching wire coordinates alone cannot establish that either
+            # endpoint touches a pin, label, junction, or another wire.
+            return VerificationResult.not_verifiable(
+                self.name,
+                "No schematic text available (expected['schematic_text'] "
+                "or expected['state']['file']); coordinate snapshots alone "
+                "cannot prove connectivity.",
+                details={"verification_scope": "endpoint_geometry"},
             )
 
         try:
@@ -93,26 +85,43 @@ class SchematicConnectivityVerifier(BaseVerifier):
         errors = report["errors"]
         warnings = report["warnings"]
         stats = report["stats"]
-        passed = not errors
-        if passed:
-            message = (
-                f"All {stats['wire_segments']} wire segments terminate cleanly "
-                f"({stats['symbols']} symbols, {stats['junctions']} junctions, "
-                f"{stats['labels']} labels)"
-            )
-            if warnings:
-                message += f"; {len(warnings)} warnings"
-        else:
+        details = {
+            "verification_scope": "endpoint_geometry",
+            "errors": errors,
+            "warnings": [w["message"] for w in warnings],
+            "warning_details": warnings,
+            "stats": stats,
+        }
+        if errors:
             message = "; ".join(e["message"] for e in errors[:5])
             if len(errors) > 5:
                 message += f" (+{len(errors) - 5} more)"
+            return VerificationResult(
+                verifier_name=self.name,
+                passed=False,
+                message=message,
+                details=details,
+            )
+
+        if stats["unresolved_libraries"] > 0:
+            return VerificationResult.not_verifiable(
+                self.name,
+                "Endpoint-geometry verification is incomplete: pin geometry "
+                "could not be resolved for some symbols. See warning_details "
+                "for affected symbols; this is not an ERC result.",
+                details=details,
+            )
+
+        message = (
+            f"Endpoint-geometry checks passed for {stats['wire_segments']} wire segments "
+            f"({stats['symbols']} symbols, {stats['junctions']} junctions, "
+            f"{stats['labels']} labels); this is not ERC or circuit-intent verification"
+        )
+        if warnings:
+            message += f"; {len(warnings)} warnings"
         return VerificationResult(
             verifier_name=self.name,
-            passed=passed,
+            passed=True,
             message=message,
-            details={
-                "errors": errors,
-                "warnings": [w["message"] for w in warnings],
-                "stats": stats,
-            },
+            details=details,
         )

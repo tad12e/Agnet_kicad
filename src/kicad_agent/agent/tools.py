@@ -36,6 +36,7 @@ SCHEMATIC_READ_TOOLS_SCHEMA: List[Dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "reference": {"type": "string", "description": "Reference designator (e.g. 'D1', 'R1', 'U1')"},
+                "unit": {"type": "integer", "minimum": 1, "description": "Select a unit for a shared reference."},
             },
             "required": ["reference"],
         },
@@ -45,7 +46,12 @@ SCHEMATIC_READ_TOOLS_SCHEMA: List[Dict[str, Any]] = [
         "description": "Run Electrical Rules Check (ERC) on the schematic to verify pin connections, power flags, and dangling nets.",
         "input_schema": {
             "type": "object",
-            "properties": {},
+            "properties": {
+                "profile": {"type": "string", "enum": ["led", "voltage_divider", "rc_filter"],
+                            "description": "File mode only. Preview the internal series LED anode, R1/R2 divider or RC connection for a specified two-part circuit. Use instead of connections."},
+                "connections": {"type": "array", "items": {"type": "string"},
+                                "description": "File mode only. Preview explicitly intended isolated pin pairs like R1.2=R2.1 on a disposable copy. Empty list adds a footprint audit. Never guesses wiring or saves changes."}
+            },
         },
     },
     {
@@ -66,6 +72,18 @@ SCHEMATIC_READ_TOOLS_SCHEMA: List[Dict[str, Any]] = [
         },
     },
 ]
+
+_WIRE_ENDPOINT = {
+    "oneOf": [
+        {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        {"type": "object", "properties": {
+            "reference": {"type": "string", "minLength": 1},
+            "pin": {"type": "string", "minLength": 1},
+            "unit": {"type": "integer", "minimum": 1},
+        }, "required": ["reference", "pin"], "additionalProperties": False},
+    ]
+}
+
 
 SCHEMATIC_WRITE_TOOLS_SCHEMA: List[Dict[str, Any]] = [
     {
@@ -123,12 +141,12 @@ SCHEMATIC_WRITE_TOOLS_SCHEMA: List[Dict[str, Any]] = [
     },
     {
         "name": "add_wire",
-        "description": "Draw an electrical wire connecting two (x, y) coordinates or pin locations in the schematic.",
+        "description": "Draw one straight wire between [x,y] points in mm. File mode also accepts {reference, pin, unit?} endpoints. Use explicit bends for obstacles.",
         "input_schema": {
             "type": "object",
             "properties": {
-                "start": {"type": "array", "items": {"type": "number"}, "description": "[x, y] start coordinate in mm"},
-                "end": {"type": "array", "items": {"type": "number"}, "description": "[x, y] end coordinate in mm"},
+                "start": _WIRE_ENDPOINT,
+                "end": _WIRE_ENDPOINT,
                 "net_name": {"type": "string", "description": "Optional net name label"},
             },
             "required": ["start", "end"],
@@ -542,7 +560,9 @@ class ToolRegistry:
         if tool_name == "add_symbol":
             ref, val = arguments.get("reference", ""), arguments.get("value", "")
             x, y = arguments.get("x"), arguments.get("y")
-            obs = f"Symbol {ref} ({val}) added at ({x}, {y}). Pins: 1 at ({x-2.54}, {y}), 2 at ({x+2.54}, {y})"
+            pins = res.data.get("pins")
+            obs = f"Symbol {ref} ({val}) added at ({x}, {y}). "
+            obs += f"Pin positions (mm): {pins}" if pins else "Pin locations unresolved. Check get_symbol_pins before wiring."
         elif tool_name == "add_wire":
             obs = f"Wire routed from {arguments.get('start')} to {arguments.get('end')}."
         elif tool_name == "get_symbol_pins":
@@ -553,14 +573,23 @@ class ToolRegistry:
             obs = f"Junction added at ({arguments.get('x')}, {arguments.get('y')})."
         elif tool_name in ("delete_symbol", "remove_symbol"):
             obs = f"Symbol {arguments.get('reference', '')} removed from schematic."
-        elif tool_name in ("run_erc", "verify_schematic_connectivity"):
-            obs = f"ERC verification complete: {res.data}"
+        elif tool_name == "verify_schematic_connectivity":
+            obs = f"Endpoint geometry only: {res.data}"
         elif tool_name == "add_footprint":
             obs = f"Footprint {arguments.get('reference', '')} placed at ({arguments.get('x')}, {arguments.get('y')}) mm."
+        elif tool_name == "create_board_outline":
+            obs = f"Board outline created: {arguments.get('width')}x{arguments.get('height')} mm on Edge.Cuts."
+        elif tool_name in ("get_board_info", "get_board_state"):
+            obs = f"Board state: {res.data.get('component_count', 0)} footprints."
         elif tool_name == "run_drc":
-            obs = "DRC check passed: 0 errors, 0 unrouted nets."
+            vc = res.data.get('violations_count', 'unknown')
+            uc = res.data.get('unconnected_count', 'unknown')
+            obs = f"DRC check completed: {vc} violations, {uc} unconnected items."
         elif tool_name == "run_erc":
-            obs = "ERC check passed: 0 warnings, 0 errors."
+            vc = res.data.get('violations_count', 'unknown')
+            obs = f"ERC violations: {vc}. {res.data.get('violations', [])}"
+            if "repair_preview" in res.data:
+                obs += f" Unsaved repair preview: {res.data['repair_preview']['connections']}"
         return {"status": "success", "data": res.data, "observation": obs}
 
     def execute_action(

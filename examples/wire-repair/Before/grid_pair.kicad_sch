@@ -1,0 +1,233 @@
+(kicad_sch
+	(version 20260306)
+	(generator "eeschema")
+	(generator_version "10.0")
+	(uuid "56b214d6-4923-4475-80e6-5a1afb50a764")
+	(paper "A4")
+	(lib_symbols
+    (symbol "Device:R"
+  (pin_numbers
+    (hide yes))
+  (pin_names
+    (offset 0))
+  (exclude_from_sim no)
+  (in_bom yes)
+  (on_board yes)
+  (in_pos_files yes)
+  (duplicate_pin_numbers_are_jumpers no)
+  (property "Reference" "R"
+    (at 2.032 0 90)
+    (show_name no)
+    (do_not_autoplace no)
+    (effects
+      (font
+        (size 1.27 1.27))))
+  (property "Value" "R"
+    (at 0 0 90)
+    (show_name no)
+    (do_not_autoplace no)
+    (effects
+      (font
+        (size 1.27 1.27))))
+  (property "Footprint" ""
+    (at -1.778 0 90)
+    (show_name no)
+    (do_not_autoplace no)
+    (hide yes)
+    (effects
+      (font
+        (size 1.27 1.27))))
+  (property "Datasheet" ""
+    (at 0 0 0)
+    (show_name no)
+    (do_not_autoplace no)
+    (hide yes)
+    (effects
+      (font
+        (size 1.27 1.27))))
+  (property "Description" "Resistor"
+    (at 0 0 0)
+    (show_name no)
+    (do_not_autoplace no)
+    (hide yes)
+    (effects
+      (font
+        (size 1.27 1.27))))
+  (property "ki_keywords" "R res resistor"
+    (at 0 0 0)
+    (show_name no)
+    (do_not_autoplace no)
+    (hide yes)
+    (effects
+      (font
+        (size 1.27 1.27))))
+  (property "ki_fp_filters" "R_*"
+    (at 0 0 0)
+    (show_name no)
+    (do_not_autoplace no)
+    (hide yes)
+    (effects
+      (font
+        (size 1.27 1.27))))
+  (symbol "R_0_1"
+    (rectangle
+      (start -1.016 -2.54)
+      (end 1.016 2.54)
+      (stroke
+        (width 0.254)
+        (type default))
+      (fill
+        (type none))))
+  (symbol "R_1_1"
+    (pin passive line
+      (at 0 3.81 270)
+      (length 1.27)
+      (name ""
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (number "1"
+        (effects
+          (font
+            (size 1.27 1.27)))))
+    (pin passive line
+      (at 0 -3.81 90)
+      (length 1.27)
+      (name ""
+        (effects
+          (font
+            (size 1.27 1.27))))
+      (number "2"
+        (effects
+          (font
+            (size 1.27 1.27))))))
+  (embedded_fonts no)))
+
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+  (symbol
+    (lib_id "Device:R")
+    (at 50.8 25.4 0)
+    (unit 1)
+    (body_style 1)
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (in_pos_files yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid "017cb588-74ac-4109-b1bb-d40e18c447b7")
+    (property "Reference" "R1"
+      (at 53.339999999999996 24.13 0)
+      (effects (font (size 1.27 1.27)) (justify left))
+    )
+    (property "Value" "1k"
+      (at 53.339999999999996 26.669999999999998 0)
+      (effects (font (size 1.27 1.27)) (justify left))
+    )
+    (property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+      (at 50.8 25.4 0)
+      (hide yes)
+      (effects (font (size 1.27 1.27)))
+    )
+    (property "Datasheet" "~"
+      (at 50.8 25.4 0)
+      (hide yes)
+      (effects (font (size 1.27 1.27)))
+    )
+    (property "Description" "1k R"
+      (at 50.8 25.4 0)
+      (hide yes)
+      (effects (font (size 1.27 1.27)))
+    )
+    (pin "1" (uuid "b965b178-b23e-45aa-914f-00d85ae8c303"))
+    (pin "2" (uuid "3f040871-e8ad-4bb0-a28e-cdc42bc83964"))
+    (instances
+      (project "grid_pair"
+        (path "/56b214d6-4923-4475-80e6-5a1afb50a764"
+          (reference "R1")
+          (unit 1)
+        )
+      )
+    )
+  )
+  (symbol
+    (lib_id "Device:R")
+    (at 50.8 50.8 0)
+    (unit 1)
+    (body_style 1)
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (in_pos_files yes)
+    (dnp no)
+    (fields_autoplaced yes)
+    (uuid "c2e26b46-3eb1-494f-a50f-6d9398817faf")
+    (property "Reference" "R2"
+      (at 53.339999999999996 49.529999999999994 0)
+      (effects (font (size 1.27 1.27)) (justify left))
+    )
+    (property "Value" "1k"
+      (at 53.339999999999996 52.07 0)
+      (effects (font (size 1.27 1.27)) (justify left))
+    )
+    (property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+      (at 50.8 50.8 0)
+      (hide yes)
+      (effects (font (size 1.27 1.27)))
+    )
+    (property "Datasheet" "~"
+      (at 50.8 50.8 0)
+      (hide yes)
+      (effects (font (size 1.27 1.27)))
+    )
+    (property "Description" "1k R"
+      (at 50.8 50.8 0)
+      (hide yes)
+      (effects (font (size 1.27 1.27)))
+    )
+    (pin "1" (uuid "2dc81056-699d-410b-b0d0-20cecb737353"))
+    (pin "2" (uuid "96310947-ed42-42dd-95a5-942c04461c85"))
+    (instances
+      (project "grid_pair"
+        (path "/56b214d6-4923-4475-80e6-5a1afb50a764"
+          (reference "R2")
+          (unit 1)
+        )
+      )
+    )
+  )
+  (wire
+    (pts
+      (xy 50.8 21.59) (xy 40.64 21.59)
+    )
+    (stroke
+      (width 0)
+      (type default)
+    )
+    (uuid "06d92242-acbe-42c8-930f-99aec9725847")
+  )
+  (wire
+    (pts
+      (xy 40.64 21.59) (xy 40.64 54.61)
+    )
+    (stroke
+      (width 0)
+      (type default)
+    )
+    (uuid "e88b0831-c98e-4a12-bc8d-fb1cc99a588b")
+  )
+  (wire
+    (pts
+      (xy 40.64 54.61) (xy 50.8 54.61)
+    )
+    (stroke
+      (width 0)
+      (type default)
+    )
+    (uuid "a50a4940-6e5c-4948-9835-f026b9f5c7fc")
+  )
+)

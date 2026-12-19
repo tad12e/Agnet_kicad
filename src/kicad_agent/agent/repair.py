@@ -191,6 +191,21 @@ class RepairEngine:
             err_msg = result.error.message
             category = result.error.category
 
+        if failed_action.action_type == ActionType.RUN_ERC and result and result.success:
+            evidence = result.data
+            return {
+                "failed_action": failed_action.to_dict(),
+                "category": "schematic_erc",
+                "error_message": err_msg,
+                "violations": evidence.get("violations", []),
+                "repair_preview": evidence.get("repair_preview"),
+                "footprint_review": evidence.get("footprint_review", {}),
+                "suggestions": ["Check sheet and pin references against the intended circuit. "
+                                "Preview only known connections. Ask about ambiguous connections. "
+                                "Do not suppress ERC or add no-connect markers just to clear errors."],
+                "recoverable": True,
+            }
+
         suggestions = []
         if "endpoint" in err_msg.lower() or "connect" in err_msg.lower():
             suggestions.append("Inspect component pins using 'get_symbol_pins' to confirm exact pin coordinate endpoints.")

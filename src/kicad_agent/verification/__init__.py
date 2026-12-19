@@ -6,6 +6,7 @@ Independent verification layer for placement, connectivity, geometry, DRC, and i
 from .base import BaseVerifier
 from .connectivity import ConnectivityVerifier
 from .drc import DRCVerifier
+from .erc import ERCVerifier
 from .geometry import GeometryVerifier
 from .intent import IntentVerifier
 from .placement import PlacementVerifier
@@ -17,6 +18,7 @@ __all__ = [
     "BaseVerifier",
     "ConnectivityVerifier",
     "DRCVerifier",
+    "ERCVerifier",
     "GeometryVerifier",
     "IntentVerifier",
     "PlacementVerifier",

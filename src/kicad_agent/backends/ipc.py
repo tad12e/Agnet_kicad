@@ -864,6 +864,8 @@ class IPCBackend(KiCadBackend):
                 )
 
             elif action.action_type == ActionType.ADD_WIRE:
+                if any(isinstance(p.get(k), dict) for k in ("start", "end")):
+                    raise ValueError("Live wiring requires [x, y] endpoints in mm")
                 classes = _schematic_type_classes()
                 doc = self._get_document(DocumentType.DOCTYPE_SCHEMATIC)
                 start = p.get("start", [p.get("x1", 0.0), p.get("y1", 0.0)])

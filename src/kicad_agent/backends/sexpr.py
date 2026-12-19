@@ -16,7 +16,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..core.actions import Action, ActionType
+from ..core.actions import Action, ActionDomain, ActionType
 from ..core.errors import AgentError, ErrorCategory
 from ..core.results import ActionResult
 from ..utils.paths import get_kicad_footprints_dir, get_kicad_symbols_dir
@@ -29,8 +29,7 @@ from .base import KiCadBackend
 
 def parse_sexp(sexp_str: str) -> List[Any]:
     """Parse an S-expression string into nested Python lists."""
-    sexp_str = sexp_str.replace("(", " ( ").replace(")", " ) ")
-    tokens = re.findall(r'[()]|"(?:\\.|[^"])*"|[^()\s]+', sexp_str)
+    tokens = re.findall(r'[()]|"(?:\\.|[^"\\])*"|[^\s()]+', sexp_str)
     tokens = [t.strip() for t in tokens if t.strip()]
 
     stack: List[List[Any]] = []
@@ -88,6 +87,106 @@ def load_footprint_mod(lib_name: str, mod_name: str) -> Optional[List[Any]]:
         return None
 
 
+
+def get_pad_nets_from_netlist(pcb_path: str, ref: str) -> Dict[str, Tuple[int, str]]:
+    """Extract pad -> (net_code, net_name) mapping from companion netlist or schematic."""
+    base = os.path.splitext(pcb_path)[0]
+    net_path = base + ".net"
+    sch_path = base + ".kicad_sch"
+
+    if not os.path.exists(net_path) and os.path.exists(sch_path):
+        kicad_cli = r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe"
+        if os.path.exists(kicad_cli):
+            try:
+                import subprocess
+                subprocess.run(
+                    [kicad_cli, "sch", "export", "netlist", "--format", "kicadsexpr", "-o", net_path, sch_path],
+                    capture_output=True, timeout=10
+                )
+            except Exception:
+                pass
+
+    if not os.path.exists(net_path):
+        return {}
+
+    try:
+        with open(net_path, "r", encoding="utf-8", errors="ignore") as f:
+            tree = parse_sexp(f.read())
+        pad_nets = {}
+        for item in tree:
+            if isinstance(item, list) and item and item[0] == "nets":
+                for net_item in item[1:]:
+                    if isinstance(net_item, list) and net_item and net_item[0] == "net":
+                        code = 0
+                        name = ""
+                        for prop in net_item:
+                            if isinstance(prop, list) and prop:
+                                if prop[0] == "code":
+                                    code = int(prop[1].strip('"'))
+                                elif prop[0] == "name":
+                                    name = prop[1].strip('"')
+                        for node in net_item:
+                            if isinstance(node, list) and node and node[0] == "node":
+                                n_ref = ""
+                                n_pin = ""
+                                for sub in node:
+                                    if isinstance(sub, list) and sub:
+                                        if sub[0] == "ref":
+                                            n_ref = sub[1].strip('"')
+                                        elif sub[0] == "pin":
+                                            n_pin = sub[1].strip('"')
+                                if n_ref == ref and n_pin:
+                                    pad_nets[n_pin] = (code, name)
+        return pad_nets
+    except Exception:
+        return {}
+
+
+def add_board_outline_to_pcb(
+    pcb_path: str,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+) -> List[str]:
+    """Add a rectangular board outline on Edge.Cuts layer using gr_line segments."""
+    x1, y1 = float(x), float(y)
+    x2, y2 = x1 + float(width), y1 + float(height)
+
+    lines = [
+        ((x1, y1), (x2, y1)),
+        ((x2, y1), (x2, y2)),
+        ((x2, y2), (x1, y2)),
+        ((x1, y2), (x1, y1)),
+    ]
+    uuids = []
+    lines_sexp = []
+    for (start, end) in lines:
+        u = str(uuid.uuid4())
+        uuids.append(u)
+        lines_sexp.append(f"""  (gr_line
+    (start {start[0]} {start[1]})
+    (end {end[0]} {end[1]})
+    (stroke (width 0.1) (type solid))
+    (layer "Edge.Cuts")
+    (uuid "{u}")
+  )""")
+
+    with open(pcb_path, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    last_paren = content.rfind(")")
+    block = "\n".join(lines_sexp)
+    if last_paren != -1:
+        new_content = content[:last_paren].rstrip() + "\n" + block + "\n)\n"
+    else:
+        new_content = content + "\n" + block + "\n)\n"
+
+    with open(pcb_path, "w", encoding="utf-8") as f:
+        f.write(new_content)
+
+    return uuids
+
 def add_footprint_to_pcb(
     pcb_path: str,
     footprint_id: str,
@@ -97,9 +196,12 @@ def add_footprint_to_pcb(
     pos_y_mm: float,
     layer: str = "F.Cu",
     rotation: float = 0,
+    pad_nets: Optional[Dict[str, Tuple[int, str]]] = None,
 ) -> str:
     """Add a footprint to a .kicad_pcb file."""
     fp_uuid = str(uuid.uuid4())
+    if pad_nets is None:
+        pad_nets = get_pad_nets_from_netlist(pcb_path, reference)
 
     if ":" in footprint_id:
         lib_name, mod_name = footprint_id.split(":", 1)
@@ -135,6 +237,12 @@ def add_footprint_to_pcb(
                 elif tag == "uuid":
                     item[1] = f'"{fp_uuid}"'
                     has_uuid = True
+                elif tag == "pad" and len(item) > 1:
+                    pad_num = item[1].strip('"')
+                    if pad_nets and pad_num in pad_nets:
+                        net_code, net_name = pad_nets[pad_num]
+                        item[:] = [sub for sub in item if not (isinstance(sub, list) and sub and sub[0] == "net")]
+                        item.append(["net", str(net_code), f'"{net_name}"'])
                 elif tag == "property" and len(item) > 2:
                     prop_name = item[1].strip('"')
                     if prop_name == "Reference":
@@ -327,6 +435,16 @@ def find_symbol_in_lib(lib_sexp: List[Any], symbol_name: str) -> Optional[List[A
                     if ext_item:
                         combined = copy.deepcopy(ext_item)
                         combined[1] = f'"{target_clean}"'
+                        # Preserve the derived part's value, description and package fields.
+                        for override in item[3:]:
+                            if not isinstance(override, list) or len(override) < 3 or override[0] != "property":
+                                continue
+                            for index, inherited in enumerate(combined):
+                                if isinstance(inherited, list) and inherited[:2] == override[:2]:
+                                    combined[index] = copy.deepcopy(override)
+                                    break
+                            else:
+                                combined.append(copy.deepcopy(override))
                         return combined
                 return copy.deepcopy(item)
     return None
@@ -383,7 +501,7 @@ def add_symbol_to_schematic(
     if lib_name:
         try:
             from ..schematic.pin_geometry import resolve_lib_def
-            _, q_pins = resolve_lib_def(lib_name, symbol_name)
+            _, q_pins = resolve_lib_def(lib_name, symbol_name, sch_text=content)
             if q_pins:
                 sym_pins = q_pins
         except Exception:
@@ -391,10 +509,10 @@ def add_symbol_to_schematic(
 
     if not has_sym_in_lib and lib_name:
         try:
-            from ..schematic.pin_geometry import resolve_lib_def, _rename_symbol_tree
+            from ..schematic.pin_geometry import resolve_lib_def
             tree, q_pins = resolve_lib_def(lib_name, symbol_name)
             if tree:
-                _rename_symbol_tree(tree, symbol_name, full_lib_id)
+                # Only the outer name is qualified. KiCad expects R_1_1 inside Device:R.
                 tree[1] = f'"{full_lib_id}"'
                 to_insert = format_sexp(tree)
                 if has_lib_symbols:
@@ -901,20 +1019,13 @@ class SexprBackend(KiCadBackend):
                     content = f.read()
                 from ..schematic.sexpr_summary import summarize_schematic_text
                 summary = summarize_schematic_text(content)
-                symbols_by_ref = {s.get("reference"): s for s in summary.get("symbols", [])}
-                sym_refs = re.findall(r'\(property\s+"Reference"\s+"([^"]+)"', content)
-                symbols = []
-                for r in sym_refs:
-                    sym_info = symbols_by_ref.get(r, {})
-                    symbols.append({
-                        "ref": r,
-                        "reference": r,
-                        "x": sym_info.get("x_mm", sym_info.get("x", 0.0)),
-                        "y": sym_info.get("y_mm", sym_info.get("y", 0.0)),
-                    })
+                symbols = [{"ref": sym["reference"], "reference": sym["reference"],
+                            "x": sym["x_mm"], "y": sym["y_mm"], "lib_id": sym["lib_id"],
+                            "value": sym["value"]} for sym in summary["symbols"]]
                 return {
                     "components": symbols,
                     "symbols": summary["symbols"],
+                    "sheets": summary["sheets"],
                     "wires": summary["wires"],
                     "junctions": summary["junctions"],
                     "labels": summary["labels"],
@@ -939,9 +1050,6 @@ class SexprBackend(KiCadBackend):
                 ActionType.ROTATE_FOOTPRINT,
                 ActionType.REMOVE_FOOTPRINT,
                 ActionType.DELETE_FOOTPRINT,
-                ActionType.CREATE_BOARD_OUTLINE,
-                ActionType.MODIFY_BOARD_OUTLINE,
-                ActionType.RUN_DRC,
                 ActionType.CREATE_BOARD,
             }
             if action.action_type in unsupported:
@@ -967,6 +1075,7 @@ class SexprBackend(KiCadBackend):
                     pos_y_mm=p["y"],
                     layer=p.get("layer", "F.Cu"),
                     rotation=p.get("rotation", 0),
+                    pad_nets=p.get("pad_nets"),
                 )
                 return ActionResult(
                     action_id=action.action_id,
@@ -1069,21 +1178,54 @@ class SexprBackend(KiCadBackend):
                 )
 
             elif action.action_type in (ActionType.CREATE_BOARD_OUTLINE, ActionType.MODIFY_BOARD_OUTLINE):
+                if not self.pcb_filepath:
+                    raise AgentError(category=ErrorCategory.FILE_ERROR, message="No PCB file open to create outline")
+                x = float(p.get("x", 0.0))
+                y = float(p.get("y", 0.0))
                 width = float(p.get("width", p.get("width_mm", 100)))
                 height = float(p.get("height", p.get("height_mm", 80)))
+                uuids = add_board_outline_to_pcb(self.pcb_filepath, x, y, width, height)
                 return ActionResult(
                     action_id=action.action_id,
                     success=True,
-                    data={"width": width, "height": height, "layer": "Edge.Cuts"},
+                    data={"x": x, "y": y, "width": width, "height": height, "layer": "Edge.Cuts", "uuids": uuids},
                     execution_time_ms=(time.time() - t0) * 1000,
                     backend_used=self.name,
                 )
 
             elif action.action_type == ActionType.RUN_DRC:
+                pcb_path = self.pcb_filepath
+                if not pcb_path or not os.path.exists(pcb_path):
+                    raise AgentError(category=ErrorCategory.FILE_ERROR, message="No PCB file open for DRC")
+                from ..verification.kicad_checks import run_check
+                data = run_check(pcb_path, "drc")
+                return ActionResult(
+                    action_id=action.action_id, success=True, data=data,
+                    execution_time_ms=(time.time() - t0) * 1000,
+                    backend_used=self.name,
+                )
+
+            elif action.action_type == ActionType.GET_BOARD_STATE:
+                state = self.get_state("pcb")
                 return ActionResult(
                     action_id=action.action_id,
                     success=True,
-                    data={"status": "clean", "unconnected_count": 0, "violations": []},
+                    data=state,
+                    execution_time_ms=(time.time() - t0) * 1000,
+                    backend_used=self.name,
+                )
+
+            elif action.action_type == ActionType.GET_NETS:
+                nets = []
+                target = self.pcb_filepath if action.domain == ActionDomain.PCB else self.sch_filepath
+                if target and os.path.exists(target):
+                    with open(target, "r", encoding="utf-8", errors="ignore") as f:
+                        for m in re.finditer(r'\(net\s+(\d+)\s+"([^"]*)"\)', f.read()):
+                            nets.append({"code": int(m.group(1)), "name": m.group(2)})
+                return ActionResult(
+                    action_id=action.action_id,
+                    success=True,
+                    data={"nets": nets, "count": len(nets)},
                     execution_time_ms=(time.time() - t0) * 1000,
                     backend_used=self.name,
                 )
@@ -1132,26 +1274,39 @@ class SexprBackend(KiCadBackend):
                     pos_x_mm=p["x"],
                     pos_y_mm=p["y"],
                     rotation=p.get("rotation", 0),
+                    footprint=p.get("footprint", ""),
                 )
+                from ..schematic.pin_geometry import placed_pins
+                with open(sch_path, encoding="utf-8") as f:
+                    placement = placed_pins(f.read(), p["reference"], instance_id=sym_uuid)
                 return ActionResult(
                     action_id=action.action_id,
                     success=True,
-                    data={"uuid": sym_uuid, "reference": p["reference"]},
+                    data={"uuid": sym_uuid, **placement},
                     execution_time_ms=(time.time() - t0) * 1000,
                     backend_used=self.name,
                 )
 
             elif action.action_type == ActionType.ADD_WIRE:
                 sch_path = self._ensure_sch_filepath()
-                wire_uuid = add_wire_to_schematic(
-                    sch_path=sch_path,
-                    start=p["start"],
-                    end=p["end"],
-                )
+                points = [p["start"], p["end"]]
+                if any(isinstance(pt, dict) for pt in points):
+                    from ..schematic.pin_geometry import placed_pins
+                    with open(sch_path, encoding="utf-8") as f:
+                        content = f.read()
+                    for index, pt in enumerate(points):
+                        if isinstance(pt, dict):
+                            pins = placed_pins(content, pt["reference"], pt.get("unit"))["pins"]
+                            if pt["pin"] not in pins:
+                                raise ValueError(f"Cannot resolve {pt['reference']} pin {pt['pin']}")
+                            points[index] = pins[pt["pin"]]
+                if tuple(points[0]) == tuple(points[1]):
+                    raise ValueError("Wire endpoints coincide")
+                wire_uuid = add_wire_to_schematic(sch_path, *points)
                 return ActionResult(
                     action_id=action.action_id,
                     success=True,
-                    data={"uuid": wire_uuid},
+                    data={"uuid": wire_uuid, "start": points[0], "end": points[1]},
                     execution_time_ms=(time.time() - t0) * 1000,
                     backend_used=self.name,
                 )
@@ -1196,37 +1351,12 @@ class SexprBackend(KiCadBackend):
                 ref = p.get("reference", p.get("ref", ""))
                 with open(sch_path, "r", encoding="utf-8") as f:
                     content = f.read()
-                pattern = rf'\(symbol\b[\s\S]*?\(property\s+"Reference"\s+"{re.escape(ref)}"'
-                m = re.search(pattern, content)
-                if not m:
-                    raise AgentError(category=ErrorCategory.MISSING_OBJECT, message=f"Symbol '{ref}' not found in schematic", target_object=ref)
-                start = content.rfind("(symbol", 0, m.end())
-                depth = 0
-                end = -1
-                for i in range(start, len(content)):
-                    if content[i] == '(':
-                        depth += 1
-                    elif content[i] == ')':
-                        depth -= 1
-                        if depth == 0:
-                            end = i + 1
-                            break
-                block = content[start:end] if end != -1 else content[start:start+1000]
-                m_lib = re.search(r'\(lib_id\s+"([^"]+)"\)', block)
-                m_at = re.search(r'\(at\s+([0-9.-]+)\s+([0-9.-]+)(?:\s+([0-9.-]+))?\)', block)
-                if not m_lib or not m_at:
-                    raise AgentError(category=ErrorCategory.API_ERROR, message=f"Failed to parse placement for symbol '{ref}'")
-                lib_id = m_lib.group(1)
-                x = float(m_at.group(1))
-                y = float(m_at.group(2))
-                rot = float(m_at.group(3)) if m_at.group(3) else 0.0
-
-                from ..schematic.pin_geometry import resolve_pin_tips
-                tips = resolve_pin_tips(lib_id, x, y, rot)
+                from ..schematic.pin_geometry import placed_pins
+                placement = placed_pins(content, ref, p.get("unit"))
                 return ActionResult(
                     action_id=action.action_id,
                     success=True,
-                    data={"reference": ref, "lib_id": lib_id, "x": x, "y": y, "rotation": rot, "pins": tips or {}},
+                    data=placement,
                     execution_time_ms=(time.time() - t0) * 1000,
                     backend_used=self.name,
                 )
@@ -1244,7 +1374,7 @@ class SexprBackend(KiCadBackend):
                     backend_used=self.name,
                 )
 
-            elif action.action_type in (ActionType.DELETE_SYMBOL):
+            elif action.action_type == ActionType.DELETE_SYMBOL:
                 sch_path = self._ensure_sch_filepath()
                 ref = p.get("reference", p.get("ref", ""))
                 deleted = delete_symbol_from_schematic(sch_path, ref)
@@ -1259,42 +1389,30 @@ class SexprBackend(KiCadBackend):
                 )
 
             elif action.action_type == ActionType.RUN_ERC:
-                sch_path = self._ensure_sch_filepath()
-                kicad_cli = r"C:\Program Files\KiCad\10.0\bin\kicad-cli.exe"
-                if os.path.exists(kicad_cli):
-                    import subprocess, tempfile, json
-                    fd, rpt_path = tempfile.mkstemp(suffix=".json")
-                    os.close(fd)
-                    try:
-                        cmd = [kicad_cli, "sch", "erc", "--format", "json", "--output", rpt_path, sch_path]
-                        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-                        with open(rpt_path, "r", encoding="utf-8") as f:
-                            rpt = json.load(f)
-                        violations = rpt.get("sheets", [{}])[0].get("violations", []) if rpt.get("sheets") else []
-                        return ActionResult(
-                            action_id=action.action_id,
-                            success=True,
-                            data={"violations_count": len(violations), "violations": violations},
-                            execution_time_ms=(time.time() - t0) * 1000,
-                            backend_used=self.name,
-                        )
-                    finally:
-                        if os.path.exists(rpt_path):
-                            try:
-                                os.unlink(rpt_path)
-                            except OSError:
-                                pass
+                sch_path = self.sch_filepath
+                if not sch_path or not os.path.isfile(sch_path):
+                    raise ValueError("Open a saved schematic before running ERC")
+                if "connections" in p or "profile" in p:
+                    from pathlib import Path as FilePath
+                    from ..schematic.circuit_intent import infer_sheet
+                    from ..schematic.wire_repair import verify_copy
+                    if "profile" in p and "connections" in p:
+                        raise ValueError("Choose either profile or connections")
+                    connections = (infer_sheet(p["profile"], FilePath(sch_path))
+                                   if "profile" in p else p["connections"])
+                    preview = verify_copy(sch_path, connections)
+                    issues = preview.pop("original_issues")
+                    data = {"violations": issues, "violations_count": len(issues),
+                            "footprint_review": preview["footprint_review"],
+                            "repair_preview": preview}
                 else:
-                    from ..schematic.pin_geometry import endpoint_report
-                    with open(sch_path, "r", encoding="utf-8") as f:
-                        rpt = endpoint_report(f.read())
-                    return ActionResult(
-                        action_id=action.action_id,
-                        success=True,
-                        data=rpt,
-                        execution_time_ms=(time.time() - t0) * 1000,
-                        backend_used=self.name,
-                    )
+                    from ..verification.kicad_checks import run_check
+                    data = run_check(sch_path, "erc")
+                return ActionResult(
+                    action_id=action.action_id, success=True, data=data,
+                    execution_time_ms=(time.time() - t0) * 1000,
+                    backend_used=self.name,
+                )
 
             elif action.action_type in (ActionType.CHECK_CONNECTIVITY, ActionType.VERIFY_CONNECTIVITY):
                 sch_path = self._ensure_sch_filepath()

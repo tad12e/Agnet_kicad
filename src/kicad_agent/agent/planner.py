@@ -108,7 +108,7 @@ class Planner:
                 plan.add_action(act_board)
 
             components = task.requirements.get("components", [])
-            placed_coords = []
+            unresolved = []
             for idx, component in enumerate(components):
                 comp_type = str(component.get("type", "component")).lower()
                 ref = component.get("reference") or f"{comp_type.upper()[:1]}{idx + 1}"
@@ -129,7 +129,17 @@ class Planner:
                 x_pos = 50.0 + idx * 30.0
                 y_pos = 100.0
                 rot = 90 if (comp_type in ("resistor", "capacitor", "cap") or ref.startswith(("R", "C"))) else 0
-                placed_coords.append((x_pos, y_pos))
+                if domain == "schematic":
+                    x_pos, y_pos = round(50.8 + idx * 30.48, 2), 101.6
+                    symbols = {"resistor": "Device:R", "capacitor": "Device:C", "cap": "Device:C",
+                               "led": "Device:LED", "diode": "Device:D"}
+                    lib_id = component.get("lib_id") or symbols.get(comp_type)
+                    if not lib_id:
+                        unresolved.append(ref)
+                        continue
+                    footprint_id = component.get("footprint", component.get("footprint_id", ""))
+                    if "rotation" in component:
+                        rot = component["rotation"]
 
                 action = Action(
                     action_type=ActionType.ADD_SYMBOL if domain == "schematic" else ActionType.ADD_FOOTPRINT,
@@ -140,6 +150,7 @@ class Planner:
                         "component_type": comp_type,
                         "lib_id": lib_id,
                         "footprint_id": footprint_id,
+                        **({"footprint": footprint_id} if domain == "schematic" else {}),
                         "x": x_pos,
                         "y": y_pos,
                         "rotation": rot,
@@ -148,28 +159,51 @@ class Planner:
                 )
                 plan.add_action(action)
 
-            # Connect consecutive components with wires for schematic domain
-            from ..schematic.pin_geometry import resolve_pin_tips
-            if domain == "schematic" and len(placed_coords) > 1:
-                symbol_actions = [a for a in plan.actions if a.action_type == ActionType.ADD_SYMBOL]
-                for i in range(len(symbol_actions) - 1):
-                    p_prev = symbol_actions[i].parameters
-                    p_next = symbol_actions[i + 1].parameters
-                    tips1 = resolve_pin_tips(p_prev["lib_id"], p_prev["x"], p_prev["y"], p_prev.get("rotation", 0))
-                    tips2 = resolve_pin_tips(p_next["lib_id"], p_next["x"], p_next["y"], p_next.get("rotation", 0))
-                    if tips1 and tips2:
-                        p1_coord = tips1.get("2", list(tips1.values())[-1])
-                        p2_coord = tips2.get("1", list(tips2.values())[0])
-                        wire_action = Action(
-                            action_type=ActionType.ADD_WIRE,
-                            domain=ActionDomain.SCHEMATIC,
-                            parameters={
-                                "start": [round(p1_coord[0], 2), round(p1_coord[1], 2)],
-                                "end": [round(p2_coord[0], 2), round(p2_coord[1], 2)],
-                            },
-                            description=f"Connect {p_prev['reference']} to {p_next['reference']}",
-                        )
-                        plan.add_action(wire_action)
+            if domain == "schematic":
+                from ..schematic.circuit_intent import infer_connections
+                from ..schematic.wire_repair import parse_pairs
+                parts = [dict(a.parameters, role=c.get("role"))
+                         for a, c in zip(plan.actions, components)]
+                if unresolved:
+                    plan.actions.clear()
+                    plan.metadata["needs_review"] = "Specify library symbols for " + ", ".join(unresolved)
+                    return self._finalize_plan(plan)
+                try:
+                    connections = task.requirements.get("connections")
+                    if connections is None:
+                        connections = infer_connections(circuit_type, parts)
+                    pairs = parse_pairs(connections)
+                    refs = {p["reference"] for p in parts}
+                    if len(refs) != len(parts) or any(ref not in refs for pair in pairs for ref, _ in pair):
+                        raise ValueError("Check duplicate or missing component references")
+                except ValueError as exc:
+                    plan.metadata["needs_review"] = str(exc)
+                    return self._finalize_plan(plan)
+                plan.metadata["connections"] = connections
+                if len(parts) == 2 and len(pairs) == 1:
+                    # Turn the two internal pins toward each other before drawing the wire.
+                    from ..schematic.pin_geometry import resolve_pin_tips
+                    assigned = dict(pairs[0])
+                    for index, placement in enumerate(plan.actions):
+                        params = placement.parameters
+                        if "rotation" in components[index] or params["reference"] not in assigned:
+                            continue
+                        for angle in (0, 90, 180, 270):
+                            tips = resolve_pin_tips(params["lib_id"], 0, 0, angle) or {}
+                            tip = tips.get(assigned[params["reference"]])
+                            if tip and tip[1] == 0 and tip[0] * (1 if index == 0 else -1) > 0:
+                                params["rotation"] = angle
+                                break
+                for start, end in pairs:
+                    plan.add_action(Action(
+                        action_type=ActionType.ADD_WIRE, domain=ActionDomain.SCHEMATIC,
+                        parameters={"start": {"reference": start[0], "pin": start[1]},
+                                    "end": {"reference": end[0], "pin": end[1]}},
+                        description=f"Connect {start[0]}.{start[1]} to {end[0]}.{end[1]}",
+                    ))
+                plan.add_action(Action(action_type=ActionType.RUN_ERC, domain=ActionDomain.SCHEMATIC,
+                                       parameters={"connections": connections},
+                                       description="Verify intended connections and report remaining issues"))
 
             return self._finalize_plan(plan)
 

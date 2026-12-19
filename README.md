@@ -1,287 +1,100 @@
-# KiCad AI Agent & Automation Platform
+# KiCad AI Agent
 
-An autonomous pair-programming and design automation platform for **KiCad PCBNew** and **KiCad Schematic (Eeschema)** with a decoupled domain model, deterministic Action Intermediate Representation (IR), independent verifiers, and multi-tiered execution backends.
+Connect an AI assistant to KiCad through the Model Context Protocol (MCP). The assistant can inspect a schematic, trace a pin through the exported netlist, preview a repair, and generate a routed regulator board. KiCad runs the electrical and board checks locally.
 
----
+**[Download the project ZIP](https://github.com/tad12e/Agnet_kicad/archive/refs/heads/main.zip)** · [Open the 5 V demo folder](examples/regulators/5V) · [Connect an AI client](#connect-an-ai-client) · [Try a wire repair](#try-a-wire-repair)
 
-## 🏛️ Architecture Overview
+![KiCad render of the 40 by 26 mm LM7805 board with input and output headers, two bypass capacitors and a TO-220 regulator](examples/regulators/5V/regulator-front.png)
 
-The system strictly enforces separation of concerns: **the LLM decides WHAT should happen; the deterministic execution layer decides HOW it happens; the verifiers determine WHETHER it actually happened correctly.**
+*The generated 9 V to 5 V example, rendered in KiCad 10. The board has five through-hole parts, three nets and two copper layers.*
 
-```
-                           USER / PROMPT
-                                 │
-                                 ▼
-                           AI AGENT
-                                 │
-                                 ▼
-                          INTENT / PLANNER
-                                 │
-                                 ▼
-                     ACTION IR / TRANSACTION
-                                 │
-                                 ▼
-                             EXECUTOR
-                                 │
-                   ┌─────────────┴─────────────┐
-                   ▼                           ▼
-              PCB DOMAIN               SCHEMATIC DOMAIN
-         (Board, Footprints,         (Symbols, Pins, Wires,
-           Tracks, Vias, etc.)         Junctions, Buses)
-                   │                           │
-                   └─────────────┬─────────────┘
-                                 ▼
-                         BACKEND INTERFACE
-                 ┌───────────────┼───────────────┐
-                 ▼               ▼               ▼
-            IPCBackend     PcbnewBackend    SexprBackend
-            (Live IPC)      (in-process)     (Fallback)
-                 └───────────────┬───────────────┘
-                                 ▼
-                            KICAD CANVAS
-                                 │
-                                 ▼
-                        INDEPENDENT VERIFIER
-         ┌───────────────────────┴───────────────────────┐
-         ▼                       ▼                       ▼
- PlacementVerifier       DRC / NetVerifier        IntentVerifier
-         └───────────────────────┬───────────────────────┘
-                                 ▼
-                           PASS / FAIL
-                                 │
-                 ┌───────────────┴───────────────┐
-                 ▼ (Pass)                        ▼ (Fail)
-             COMMIT                          ERROR ANALYZER
-                                                 │
-                                                 ▼
-                                           REPAIR ENGINE
-                                                 │
-                                                 ▼
-                                            RETRY / PLAN
-```
+## Open a demo in KiCad
 
----
+No Python install or AI account is needed to view these projects. Extract the ZIP, open **KiCad 10 → File → Open Project**, then select `examples/regulators/5V/regulator.kicad_pro`. Open the schematic or PCB from the project manager. In PCB Editor, press **Alt+3** for the 3D viewer.
 
-## 📁 Repository Structure
+| Example | Nominal input | Board | Design files | KiCad checks |
+| --- | ---: | --- | --- | --- |
+| LM7805 · 5 V | 9 V | 40 × 26 mm | [Schematic](examples/regulators/5V/regulator.kicad_sch) · [PCB](examples/regulators/5V/regulator.kicad_pcb) | [Report](examples/regulators/5V/review.json) |
+| LM7812 · 12 V | 16 V | 36 × 26 mm | [Schematic](examples/regulators/12V/regulator.kicad_sch) · [PCB](examples/regulators/12V/regulator.kicad_pcb) | [Report](examples/regulators/12V/review.json) |
+| LM7815 · 15 V | 18 V | 48 × 26 mm | [Schematic](examples/regulators/15V/regulator.kicad_sch) · [PCB](examples/regulators/15V/regulator.kicad_pcb) | [Report](examples/regulators/15V/review.json) |
 
-```
-.
-├── src/
-│   └── kicad_agent/
-│       ├── __init__.py
-│       ├── agent/                  # High-level AI agent orchestrator
-│       │   ├── agent.py            # KiCadAgent orchestrator
-│       │   ├── planner.py          # Request -> Goal & Action IR translator
-│       │   ├── executor.py         # Deterministic action dispatcher
-│       │   ├── verifier.py         # Verification coordinator
-│       │   ├── error_analyzer.py   # Exception -> Structured AgentError classifier
-│       │   ├── repair.py           # Multi-tiered repair & replanning engine
-│       │   ├── state.py            # AgentState runtime model
-│       │   └── context.py          # Design constraints & session context
-│       │
-│       ├── core/                   # Domain-neutral Action IR & Transactions
-│       │   ├── actions.py          # Action, ActionType, ActionDomain
-│       │   ├── goals.py            # Goal, GoalType
-│       │   ├── plans.py            # Plan graph with dependencies
-│       │   ├── results.py          # ActionResult, VerificationResult
-│       │   ├── errors.py           # AgentError, ErrorCategory, ErrorSeverity
-│       │   └── transactions.py     # Transaction rollback staging
-│       │
-│       ├── backends/               # Execution adapters
-│       │   ├── base.py             # KiCadBackend abstract base class
-│       │   ├── ipc.py              # Live socket IPC backend (KiCad 8+)
-│       │   ├── pcbnew.py           # In-process native pcbnew Python module backend
-│       │   └── sexpr.py            # S-expression parser/writer fallback backend
-│       │
-│       ├── pcb/                    # Pure PCB Domain Package
-│       │   ├── board.py            # Board coordinator
-│       │   ├── footprints.py       # Footprint & FootprintManager
-│       │   ├── tracks.py           # Track & TrackManager
-│       │   ├── vias.py             # Via & ViaManager
-│       │   ├── zones.py            # Zone & ZoneManager
-│       │   ├── nets.py             # PcbNet & PcbNetManager
-│       │   ├── pads.py             # Pad definitions
-│       │   ├── geometry.py         # Points, BoundingBox, mm/nm transformations
-│       │   ├── operations.py       # High-level PCB domain operations
-│       │   └── state.py            # PCBState snapshot
-│       │
-│       ├── schematic/              # Pure Schematic Domain Package
-│       │   ├── schematic.py        # Schematic coordinator
-│       │   ├── symbols.py          # Component, SymbolLibraryParser, SymbolResolver
-│       │   ├── wires.py            # Wire & WireManager
-│       │   ├── junctions.py        # Junction & JunctionManager
-│       │   ├── labels.py           # Label & LabelManager
-│       │   ├── buses.py            # Bus & BusManager
-│       │   ├── operations.py       # SchematicOperations dispatcher
-│       │   └── state.py            # SchematicState snapshot
-│       │
-│       ├── verification/           # Independent Verification Engine
-│       │   ├── base.py             # BaseVerifier abstract class
-│       │   ├── placement.py        # PlacementVerifier
-│       │   ├── connectivity.py     # ConnectivityVerifier
-│       │   ├── geometry.py         # GeometryVerifier
-│       │   ├── routing.py          # RoutingVerifier
-│       │   ├── drc.py              # DRCVerifier
-│       │   ├── intent.py           # IntentVerifier
-│       │   ├── structural.py       # StructuralVerifier
-│       │   └── simulation.py       # SPICE / ngspice verification runner
-│       │
-│       ├── kicad/                  # KiCad discovery and capability detection
-│       │   ├── client.py           # KiCadClient
-│       │   ├── capabilities.py     # KiCadCapabilities matrix
-│       │   ├── version.py          # Version discovery
-│       │   ├── connection.py       # Connection endpoints
-│       │   ├── messages.py         # Protobuf message exports
-│       │   └── exceptions.py       # Domain exceptions
-│       │
-│       ├── ipc/                    # Low-level NNG & Protobuf transport
-│       │   ├── client.py           # KiCadIPCClient with retry/backoff
-│       │   ├── protocol.py         # Envelope serialization & unpacking
-│       │   ├── messages.py         # Protobuf dynamic module loaders
-│       │   ├── connection.py       # Default socket paths & client naming
-│       │   └── exceptions.py       # Transport exceptions
-│       │
-│       ├── providers/              # LLM Reasoning Providers
-│       │   ├── llm.py              # AnthropicProvider & LLMProvider base
-│       │   └── __init__.py
-│       │
-│       ├── schemas/                # Pydantic validation schemas
-│       │   ├── action.py           # ActionSchema
-│       │   ├── plan.py             # PlanSchema & GoalSchema
-│       │   ├── pcb.py              # FootprintSchema & TrackSchema
-│       │   ├── schematic.py        # SymbolSchema & WireSchema
-│       │   └── errors.py           # AgentErrorSchema
-│       │
-│       └── utils/                  # Shared utilities
-│           ├── logging.py          # Centralized logger
-│           └── paths.py            # KiCad system library path discovery
-│
-├── tests/
-│   ├── unit/                       # Unit tests by subsystem
-│   │   ├── agent/                  # Agent, planner, repair tests
-│   │   ├── core/                   # Actions, plans, transactions tests
-│   │   ├── pcb/                    # PCB operations & geometry tests
-│   │   ├── schematic/              # Schematic symbols & models tests
-│   │   ├── ipc/                    # IPC protocol & socket tests
-│   │   ├── backends/               # Backend adapter tests
-│   │   └── verification/           # Independent verifiers tests
-│   ├── integration/                # End-to-end integration tests
-│   │   ├── test_agent.py
-│   │   ├── test_pcb.py
-│   │   └── test_schematic.py
-│   ├── fixtures/                   # Test fixtures
-│   │   ├── pcb/                    # Sample .kicad_pcb files
-│   │   └── schematic/              # Sample .kicad_sch files
-│   ├── mock_pcbnew.py              # Offline test double for pcbnew
-│   └── conftest.py                 # Global pytest configuration
-│
-├── scripts/
-│   ├── run_tests.py                # Full test suite runner
-│   ├── diagnostic_ipc.py           # Live IPC socket diagnostic
-│   └── place_circuit.py            # Schematic placement demonstration
-│
-├── plugin/                         # KiCad ActionPlugin wrapper
-│   ├── agent.py
-│   ├── tools.py
-│   └── ui.py
-│
-├── proto/                          # Compiled KiCad Protobuf definitions
-├── requirements.txt                # Python dependencies
-└── pyproject.toml                  # Package configuration (src layout)
-```
+All three examples passed KiCad ERC, DRC and schematic-to-PCB comparison with zero unconnected items. Each report includes the component list, pin groups, placement coordinates and check results.
 
----
+> **Hardware status** — These are unbuilt review projects for a nominal 50 mA load. They have no input protection. Before fabrication, verify the exact parts, polarity, capacitor ratings, supply tolerance and thermal performance. The [TI datasheet](https://www.ti.com/lit/ds/symlink/lm340.pdf#page=14) shows the regulator circuit in Figure 18.
 
-## 🚀 Quickstart
+## Connect an AI client
 
-### Running the Test Suite
+The external assistant chooses tools and interprets results. The local server reads and writes KiCad files and calls `kicad-cli`. The direct MCP tools work without a second model API key. The optional built-in LLM workflow has its own provider settings.
 
-Run the full test suite with KiCad's bundled Python interpreter:
+### 1. Install the server
+
+The examples were tested on Windows with Python 3.13 and KiCad 10. Install KiCad with its standard symbol and footprint libraries. Run these commands in PowerShell.
 
 ```powershell
-& "C:\Program Files\KiCad\10.0\bin\python.exe" scripts/run_tests.py
+git clone https://github.com/tad12e/Agnet_kicad.git
+Set-Location Agnet_kicad
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -B scripts/check_mcp_engineering.py
 ```
 
-### Running with the Agent
+The smoke test starts a local MCP client, creates a temporary LED circuit, inspects its pins and previews a repair. Look for `Source unchanged` at the end. If KiCad is installed outside the default Windows folder, put `kicad-cli` on PATH and set `KICAD10_SYMBOL_DIR` and `KICAD10_FOOTPRINT_DIR` to the library directories.
 
-```python
-from kicad_agent.agent import KiCadAgent
+### 2. Register the local stdio server
 
-agent = KiCadAgent()
-result = agent.run("Place resistor R1 (10k) at (100, 100)", domain="pcb")
-print("Result:", result["success"])
+For clients that use an `mcpServers` configuration, merge this entry into your existing settings. Replace `C:/projects/Agnet_kicad` with your checkout path. Create the output folder first or set it to an existing directory.
+
+```json
+{
+  "mcpServers": {
+    "kicad-agent": {
+      "command": "C:/projects/Agnet_kicad/.venv/Scripts/python.exe",
+      "args": ["-B", "C:/projects/Agnet_kicad/run_mcp_server.py", "--backend", "sexpr"],
+      "env": {"KICAD_AGENT_OUTPUT_DIR": "C:/projects/KiCad-reviews"}
+    }
+  }
+}
 ```
 
-### Running Diagnostic IPC Check
+Restart the client and refresh its tool list. Look for `get_component_details`, `trace_schematic_nets` and `build_regulator_board`. File mode reads saved documents. Save any edits in KiCad first and use a project copy for experiments, because editing tools can write immediately.
+
+### 3. Give the assistant a task
+
+> Find the TI LM7805 reference circuit and plan a 9 V input, 5 V output regulator for a 50 mA load. Show the pin connections and estimated load dissipation. Build a new 40 mm wide review board, then report the output folder, ERC, DRC, unrouted connections and schematic parity.
+
+The server creates a fresh project folder under `KICAD_AGENT_OUTPUT_DIR`, or under the system temporary directory if unset. The [design smoke test](scripts/check_mcp_design.py) exercises the same workflow with a local copy of TI's SNOSBT0L PDF.
+
+## Try a wire repair
+
+Compare the [broken schematic](examples/wire-repair/Before/grid_pair.kicad_sch) with the [intact reference](examples/wire-repair/After/grid_pair.kicad_sch). One wire between R1 pin 2 and R2 pin 1 is missing. The broken example has two open-pin errors. The restored example has none.
+
+Run this from the repository root. Use an unused output directory.
 
 ```powershell
-& "C:\Program Files\KiCad\10.0\bin\python.exe" scripts/diagnostic_ipc.py
+.\.venv\Scripts\python.exe scripts/verify_schematic.py examples/wire-repair/Before/grid_pair.kicad_sch --reference examples/wire-repair/After/grid_pair.kicad_sch --out repaired-pair
 ```
 
-### Live external-LLM MCP demo
+Open `repaired-pair/grid_pair.kicad_sch` to inspect the result. Omit `--out` for a preview. Reference recovery accepts missing wires and junctions from a trusted revision of the same project. It rejects unrelated changes. Without a reference, use `--connect R1.2=R2.1` for an intended isolated pair, or a supported two-part profile such as `--profile led`.
 
-The recommended demo keeps the reasoning model outside this repository. An
-external LLM connects to the stdio MCP server, proposes a plan, and calls only
-the published tools; the runtime validates, executes, observes, verifies, and
-repairs the design. Follow the complete walkthrough in
-[`docs/live-demo.md`](docs/live-demo.md).
+## Capabilities and limits
 
-Start the server after opening the same schematic in KiCad:
+| Tool | What it checks or creates |
+| --- | --- |
+| `get_component_details` | Pin names, electrical types, power pins, coordinates and available datasheet metadata |
+| `trace_schematic_nets` | Actual net membership across the saved hierarchy. Open the root schematic first. |
+| `preview_schematic_repair` | ERC and footprint audit, with optional trial connections on a disposable copy |
+| `read_datasheet` | Page evidence and circuit captions from text PDFs. Structured extraction covers the supported TI tables. |
+| `find_reference_circuit` | Curated TI LM7805, LM7812 and LM7815 references with source pages |
+| `check_component_compatibility` | Supplied voltage ranges, current budgets, interface families and optional one-way logic thresholds |
+| `design_regulator_module` | Part selection and pin connections for the three TO-220 regulator examples |
+| `build_regulator_board` | Placement and two-layer routing for that regulator topology, with a 36–70 mm board width |
 
-```powershell
-python -m kicad_agent.mcp.server --backend auto --sch C:\demo\led.kicad_sch
-```
+Automatic layout currently covers the regulator family above. Complex boards still require engineering decisions and independent review. Digital compatibility checks leave timing, loading and bidirectional behavior for review.
 
-Configure the external LLM's MCP client to launch that command. A short demo
-then looks like: inspect with `get_schematic_state`, show the proposed plan to
-the operator, execute approved edits such as `add_symbol` and `add_wire`,
-verify with `verify_schematic_connectivity` and `run_erc`, repair or re-plan
-when verification fails, and save only after `approve_action` allows it.
-`session_info` and every action result identify whether live IPC or the
-S-expression fallback was used.
+## Development
 
----
+- [MCP entry point](src/kicad_agent/mcp/server.py) and [tool catalog](src/kicad_agent/mcp/catalog.py)
+- [Schematic repair](src/kicad_agent/schematic/wire_repair.py) and [KiCad checks](src/kicad_agent/verification/kicad_checks.py)
+- [Regulator generator](src/kicad_agent/pcb/regulator.py) and [component data](src/kicad_agent/schematic/component_data.py)
 
-## 🔌 IPC Schematic Lane (live KiCad + automatic file fallback)
-
-Scope rule: **pcbnew owns PCB; IPC serves schematics; S-expression is the fallback.** `IPCBackend` is schematic-only and refuses PCB actions and file load/save with explicit errors.
-
-Prerequisites (KiCad 9/10 require a live GUI; headless needs KiCad 11+):
-
-1. Exactly **one** KiCad instance (a zombie `kicad.exe` keeps `api.sock` while the visible one moves to a PID-suffixed pipe — the probe reports process counts).
-2. Project open with the **schematic editor** window open (no open frame → `AS_UNHANDLED`, reported honestly, never phantom docs).
-3. **Preferences → Plugins → Enable KiCad API** ticked.
-
-```powershell
-python scripts/diagnostic_ipc.py   # read-only probe: env, socket, docs, kipy health
-```
-
-Failover composition (L4) — schematic writes try live IPC commits, then fall back to a file-targeted `SexprBackend` (results carry `backend_used: "ipc->sexpr"` and `fallback_used: true`):
-
-```python
-from kicad_agent.agent import KiCadAgent
-from kicad_agent.backends.ipc import IPCBackend
-from kicad_agent.backends.sexpr import SexprBackend
-
-agent = KiCadAgent(
-    backend=IPCBackend(),
-    fallback=SexprBackend(sch_filepath="scratch.kicad_sch"),
-)
-result = agent.run("place resistor R99 (10k) at (100, 100)", domain="schematic")
-# or via CLI: main.py --backend ipc --fallback-file scratch.kicad_sch "..."
-```
-
-Known limits on KiCad 10.0.4 (live-verified): schematic `BeginCommit` is refused (`AS_NOT_READY`, wedges the server until restart), so writes effectively go through the fallback; `kicad-python`'s schematic wrappers are broken upstream (board side works). Capability flags live in `kicad_agent.kicad.capabilities.KiCadCapabilities`. Optional official client (install order matters — its metadata caps `protobuf<6` while our vendored protos need `>=7.35.1`):
-
-```powershell
-pip install "kicad-python==0.8.0" && pip install "protobuf>=7.35.1"
-```
-
----
-
-## 🛡️ Key Architectural Principles
-
-1. **Deterministic Execution**: The AI planner generates structured `Action` IR objects rather than executing arbitrary code on the canvas.
-2. **Multi-Tiered Backends**: Primary automation uses live IPC or native `pcbnew` module, with a robust S-expression engine as a controlled fallback.
-3. **Independent Verifiers**: Actions are verified by specialized domain checkers (`PlacementVerifier`, `ConnectivityVerifier`, `DRCVerifier`, `GeometryVerifier`, `IntentVerifier`).
-4. **Structured Error Recovery**: Low-level exceptions are mapped to standardized `AgentError` instances and routed through a `RepairEngine` with rollback support via `Transaction`.
+Run the focused tests with `.venv\Scripts\python.exe -m pytest tests/unit/mcp/test_engineering.py tests/unit/mcp/test_design_tools.py tests/unit/test_wire_repair.py -q`. The broader unit suite still has known failures in legacy agent, IPC and MCP session tests.

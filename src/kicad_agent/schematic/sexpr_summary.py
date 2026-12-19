@@ -101,6 +101,9 @@ def summarize_symbol(block: list) -> Dict[str, Any]:
         "x_mm": x,
         "y_mm": y,
         "rotation": at_rotation(block),
+        **({"unit": int(unit[1])} if (unit := find_child(block, "unit")) and unit[1] != "1" else {}),
+        **({"unsupported_transform": True} if find_child(block, "mirror")
+           or (find_child(block, "body_style") or ["", "1"])[1] != "1" else {}),
     }
 
 
@@ -149,10 +152,22 @@ def summarize_label(block: list) -> Dict[str, Any]:
 
 
 def summarize_sheet(block: list) -> Dict[str, Any]:
+    pins = []
+    for sub in block:
+        if isinstance(sub, list) and sub and sub[0] == "pin":
+            name = sub[1].strip('"') if len(sub) > 1 and isinstance(sub[1], str) else ""
+            at = find_child(sub, "at")
+            if at and len(at) >= 3:
+                pins.append({
+                    "name": name,
+                    "x_mm": to_float(at[1]),
+                    "y_mm": to_float(at[2]),
+                })
     return {
         "id": uuid_of(block),
         "name": property_value(block, "Sheetname"),
         "filename": property_value(block, "Sheetfile"),
+        **({"pins": pins} if pins else {}),
     }
 
 

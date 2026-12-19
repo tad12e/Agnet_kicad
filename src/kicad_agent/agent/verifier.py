@@ -11,6 +11,7 @@ from ..tasks.task import Task
 from ..verification.base import BaseVerifier
 from ..verification.connectivity import ConnectivityVerifier
 from ..verification.drc import DRCVerifier
+from ..verification.erc import ERCVerifier
 from ..verification.geometry import GeometryVerifier
 from ..verification.intent import IntentVerifier
 from ..verification.placement import PlacementVerifier
@@ -29,6 +30,7 @@ class AgentVerifier:
             "geometry": GeometryVerifier(),
             "routing": RoutingVerifier(),
             "drc": DRCVerifier(),
+            "erc": ERCVerifier(),
             "intent": IntentVerifier(),
             "structural": StructuralVerifier(),
             "schematic_connectivity": SchematicConnectivityVerifier(),
@@ -85,7 +87,9 @@ class AgentVerifier:
             return self.verifiers["placement"].verify(action, result, expected=expected)
         elif t in (ActionType.ADD_TRACK, ActionType.ROUTE_TRACK, ActionType.ADD_VIA, ActionType.ADD_WIRE):
             return self.verifiers["routing"].verify(action, result, expected=expected)
-        elif t in (ActionType.RUN_DRC, ActionType.RUN_ERC):
+        elif t == ActionType.RUN_ERC:
+            return self.verifiers["erc"].verify(action, result, expected=expected)
+        elif t == ActionType.RUN_DRC:
             return self.verifiers["drc"].verify(action, result, expected=expected)
         elif t in (ActionType.VERIFY_CONNECTIVITY, ActionType.CHECK_CONNECTIVITY):
             return self.verifiers["connectivity"].verify(action, result, expected=expected)

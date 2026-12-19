@@ -12,6 +12,7 @@ authors = [
     { name = "KiCad AI Agent Team" }
 ]
 dependencies = [
+    "pypdf>=6,<8",
     "anthropic>=0.18.0",
     "mcp>=1.0.0,<2.0.0",
     "pynng>=0.7.0",

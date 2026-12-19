@@ -29,10 +29,15 @@ class DRCVerifier(BaseVerifier):
                 message=f"DRC execution failed: {result.error}",
             )
 
-        status = result.data.get("status", "clean")
-        unconnected = result.data.get("unconnected_count", 0)
+        status = result.data.get("status")
+        unconnected = result.data.get("unconnected_count")
 
-        passed = status == "clean" and unconnected == 0
+        passed = (
+            status == "clean" and type(unconnected) is int and unconnected == 0
+            and result.data.get("violations_count", 0) == 0
+            and not result.data.get("violations")
+            and not result.data.get("unconnected_items")
+        )
         return VerificationResult(
             verifier_name=self.name,
             passed=passed,

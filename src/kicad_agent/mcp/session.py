@@ -23,6 +23,7 @@ from ..backends.ipc_pcb import IPCPCBBackend
 from ..backends.sexpr import SexprBackend
 from ..core.actions import Action, ActionDomain, ActionType
 from ..providers.llm import LLMProvider
+from . import engineering, design_tools
 
 SCHEMATIC_TOOL_NAMES = frozenset(
     t["name"] for t in SCHEMATIC_READ_SCHEMA + SCHEMATIC_WRITE_SCHEMA
@@ -149,7 +150,7 @@ TIER2_TOOLS_SCHEMA = [
     },
 ]
 
-SERVER_TOOLS_SCHEMA = SESSION_TOOLS_SCHEMA + TIER2_TOOLS_SCHEMA
+SERVER_TOOLS_SCHEMA = SESSION_TOOLS_SCHEMA + TIER2_TOOLS_SCHEMA + design_tools.TOOLS + engineering.TOOLS
 
 
 def _ipc_socket_present(socket_path: Optional[str] = None) -> bool:
@@ -457,11 +458,23 @@ class MCPSession:
                 str(args.get("domain", "schematic") or "schematic"),
             )
         try:
+            if tool_name in design_tools.NAMES:
+                return {"status": "success", "data": design_tools.dispatch(tool_name, args)}
+            if tool_name in engineering.NAMES:
+                library_lookup = tool_name == "get_component_details" and args.get("lib_id")
+                if not library_lookup and not self.sch_path:
+                    return {"status": "error", "code": "NO_ACTIVE_DOCUMENT",
+                            "message": "Open a saved schematic first."}
+                data = engineering.inspect(tool_name, args, self.sch_path)
+                return {"status": "success", "source": "library" if library_lookup else "saved_file",
+                        "data": data}
             if tool_name in SCHEMATIC_TOOL_NAMES:
                 if tool_name not in ("search_symbols",) and not self.sch_path:
                     return {"status": "error", "code": "NO_ACTIVE_DOCUMENT",
                             "message": "No schematic open. Call open_schematic first."}
-                return self.sch_tools.execute_tool(tool_name, args)
+                return self.sch_tools.execute_tool(tool_name, args, domain="schematic")
+            if tool_name not in {t["name"] for t in ALL_TOOLS_SCHEMA}:
+                return {"status": "error", "code": "UNKNOWN_TOOL", "message": f"Unknown tool: {tool_name}"}
             return self.pcb_tools.execute_tool(tool_name, args)
         except Exception as e:  # never leak a traceback over the wire
             return {"status": "error", "code": "TOOL_FAILED",

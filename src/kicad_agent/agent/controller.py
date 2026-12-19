@@ -33,7 +33,7 @@ from .repair import RepairEngine
 from .state import AgentState
 from .tools import ToolRegistry, tool_call_to_action
 from .verifier import AgentVerifier
-from .mode_policy import action_allowed, normalize_mode
+from .mode_policy import READ_ONLY_ACTIONS, action_allowed, normalize_mode
 
 
 class AgentController:
@@ -284,14 +284,13 @@ class AgentController:
 
                         # Generate rich observation for next turn
                         obs = f"Action '{action.action_type.value}' succeeded. Parameters: {action.parameters}"
-                        if action.action_type == ActionType.ADD_SYMBOL:
+                        if action.action_type in (ActionType.ADD_SYMBOL, ActionType.GET_SYMBOL_PINS):
                             ref = action.parameters.get("reference", "")
-                            obs = f"Symbol {ref} exists in schematic. Pins verified."
+                            pins = result.data.get("pins")
+                            obs = (f"Symbol {ref} pin positions (mm): {pins}" if pins else
+                                   f"Symbol {ref} pin positions unresolved. Do not guess coordinates.")
                         elif action.action_type == ActionType.ADD_WIRE:
-                            obs = f"Wire connection verified from {action.parameters.get('start')} to {action.parameters.get('end')}."
-                        elif action.action_type == ActionType.GET_SYMBOL_PINS:
-                            ref = action.parameters.get("reference", "")
-                            obs = f"Symbol {ref} pins inspected: Pin 1 at (100.0, 80.0), Pin 2 at (100.0, 100.0)."
+                            obs = f"Wire added: {action.parameters}. {verification.message}"
 
                         state.completed_actions.append(action)
                         state.observations.append(obs)
@@ -350,6 +349,26 @@ class AgentController:
         final_verification = self.verifier.verify_task(task, final_state)
         overall_success = False
 
+        # Recheck the actual saved file. A preview or earlier ERC may be stale.
+        if (goal_declared_complete and domain == "schematic" and isinstance(self.backend, SexprBackend)
+                and (task.requirements.get("require_erc") or task.requirements.get("connections")
+                     or any(a.action_type not in READ_ONLY_ACTIONS or a.action_type == ActionType.RUN_ERC
+                            for a in state.executed_actions))):
+            intent = {"connections": task.requirements.get("connections", [])}
+            if not intent["connections"]:
+                intent = next(({k: v for k, v in a.parameters.items() if k in ("profile", "connections")}
+                               for a in reversed(state.executed_actions)
+                               if a.action_type == ActionType.RUN_ERC
+                               and (a.parameters.get("connections") or a.parameters.get("profile"))), intent)
+            audit = tool_call_to_action("run_erc", intent, domain="schematic")
+            evidence = self.backend.execute(audit)
+            state.action_results.append(evidence)
+            check = self.verifier.verify_action(audit, evidence)
+            state.verification_history.append(check)
+            trace.record("FINAL_SCHEMATIC_CHECK", check.message)
+            if not check.passed:
+                final_verification = check
+
         if goal_declared_complete and not user_question_asked:
             if final_verification.passed:
                 overall_success = True
@@ -357,7 +376,10 @@ class AgentController:
                 state.final_status = "completed"
                 trace.record("TRANSACTION_COMMITTED", "Goal-level verification satisfied. Transaction committed.")
                 if auto_save:
-                    self.backend.save_board()
+                    if domain == "schematic":
+                        self.backend.save_schematic()
+                    else:
+                        self.backend.save_board()
                     trace.record("DESIGN_SAVED", "Design state saved.")
             else:
                 transaction.rollback()

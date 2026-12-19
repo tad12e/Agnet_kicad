@@ -14,6 +14,7 @@ Instance rotation is counter-clockwise, applied before translation.
 from __future__ import annotations
 
 import math
+import re
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -26,6 +27,7 @@ from ..utils.paths import get_kicad_symbols_dir
 from .sexpr_summary import summarize_schematic_text
 
 _TOL_DEFAULT_MM = 0.02
+_LIB_SEXP_CACHE: Dict[str, Any] = {}
 
 
 # =============================================================================
@@ -73,47 +75,83 @@ def _unit_subsymbol(tree: List[Any], unit: int = 1) -> Optional[List[Any]]:
     return _scan(f"_{unit}_1") or _scan(f"_{unit}")
 
 
+def _matches_unit(name, unit):
+    """KiCad suffix is _unit_bodyStyle. Unit zero is common to all units."""
+    match = re.search(r"_(\d+)_(\d+)$", name)
+    if match:
+        return int(match[1]) in (0, unit) and int(match[2]) in (0, 1)
+    return name.endswith(("_0", f"_{unit}"))
+
+
 def resolve_lib_def(
-    lib_name: str, symbol_name: str, unit: int = 1
+    lib_name: str, symbol_name: str, unit: int = 1, sch_text: Optional[str] = None
 ) -> Tuple[Optional[List[Any]], List[str]]:
     """Resolve a library symbol to a standalone definition tree + unit pins.
 
     Handles `extends' aliases (LM358 -> LM2904) by copying the parent and
-    renaming unit children. Returns (tree_or_None, pin_numbers); the pin
-    fallback is ["1", "2"] when the library is missing or unparsable.
+    renaming unit children. Embedded definitions take precedence over installed libraries.
+    Returns (tree_or_None, pin_numbers); the pin fallback is ["1", "2"] when
+    the library is missing or unparsable.
     """
     fallback_pins = ["1", "2"]
-    if not lib_name:
+    resolved = None
+    lib_sexp = None
+    src_base = symbol_name
+
+    # Placed designs use the definition saved with the schematic.
+    if resolved is None and sch_text:
+        try:
+            sch_sexp = parse_sexp(sch_text)
+            for item in sch_sexp:
+                if isinstance(item, list) and len(item) > 0 and item[0] == "lib_symbols":
+                    resolved = find_symbol_in_lib(item, f"{lib_name}:{symbol_name}" if lib_name else symbol_name)
+                    if resolved is not None:
+                        lib_sexp = item
+                        break
+        except Exception:
+            pass
+
+    # Fall back to installed libraries.
+    if resolved is None and lib_name:
+        if lib_name in _LIB_SEXP_CACHE:
+            lib_sexp = _LIB_SEXP_CACHE[lib_name]
+            resolved = find_symbol_in_lib(lib_sexp, symbol_name)
+        else:
+            lib_file = os.path.join(get_kicad_symbols_dir(), f"{lib_name}.kicad_sym")
+            if os.path.exists(lib_file):
+                try:
+                    with open(lib_file, "r", encoding="utf-8", errors="ignore") as f:
+                        lib_content = f.read()
+                    lib_sexp = parse_sexp(lib_content)
+                    _LIB_SEXP_CACHE[lib_name] = lib_sexp
+                    resolved = find_symbol_in_lib(lib_sexp, symbol_name)
+                except Exception:
+                    pass
+
+    if resolved is None:
         return None, fallback_pins
-    lib_file = os.path.join(get_kicad_symbols_dir(), f"{lib_name}.kicad_sym")
-    if not os.path.exists(lib_file):
-        return None, fallback_pins
+
     try:
-        with open(lib_file, "r", encoding="utf-8", errors="ignore") as f:
-            lib_content = f.read()
-        lib_sexp = parse_sexp(lib_content)
-        resolved = find_symbol_in_lib(lib_sexp, symbol_name)
-        if resolved is None:
-            return None, fallback_pins
-        src_base = symbol_name
-        for item in lib_sexp:
-            if isinstance(item, list) and len(item) > 1 and item[0] == "symbol":
-                nm = item[1].strip('"') if isinstance(item[1], str) else ""
-                if nm == symbol_name:
-                    for sub in item:
-                        if (isinstance(sub, list) and sub
-                                and sub[0] == "extends" and len(sub) > 1):
-                            src_base = sub[1].strip('"')
-                            break
-                    break
+        if lib_sexp is not None:
+            for item in lib_sexp:
+                if isinstance(item, list) and len(item) > 1 and item[0] == "symbol":
+                    nm = item[1].strip('"') if isinstance(item[1], str) else ""
+                    if nm == symbol_name or (lib_name and nm == f"{lib_name}:{symbol_name}"):
+                        for sub in item:
+                            if (isinstance(sub, list) and sub
+                                    and sub[0] == "extends" and len(sub) > 1):
+                                src_base = sub[1].strip('"')
+                                break
+                        break
         _rename_symbol_tree(resolved, src_base, symbol_name)
 
         all_pins = []
         for item in resolved:
             if isinstance(item, list) and len(item) > 1 and item[0] == "symbol":
                 nm = item[1].strip('"') if isinstance(item[1], str) else ""
-                if nm.endswith(f"_{unit}_1") or nm.endswith(f"_{unit}") or "_0_" in nm or nm.endswith("_0"):
-                    all_pins.extend(get_symbol_pins_from_def(item))
+                if _matches_unit(nm, unit):
+                    if any(isinstance(child, list) and child and child[0] == "pin" for child in item):
+                        all_pins.extend(get_symbol_pins_from_def(item))
         pins = sorted(list(set(all_pins))) if all_pins else fallback_pins
         return resolved, pins or fallback_pins
     except Exception:
@@ -131,7 +169,7 @@ def unit_pin_positions(
     for item in tree:
         if isinstance(item, list) and len(item) > 1 and item[0] == "symbol":
             nm = item[1].strip('"') if isinstance(item[1], str) else ""
-            if nm.endswith(f"_{unit}_1") or nm.endswith(f"_{unit}") or "_0_" in nm or nm.endswith("_0"):
+            if _matches_unit(nm, unit):
                 blocks.append(item)
 
     for block in blocks:
@@ -149,7 +187,8 @@ def unit_pin_positions(
 
 
 def resolve_pin_tips(
-    lib_id: str, x_mm: float, y_mm: float, rotation_deg: float = 0.0, unit: int = 1
+    lib_id: str, x_mm: float, y_mm: float, rotation_deg: float = 0.0, unit: int = 1, sch_text: Optional[str] = None,
+    *, embedded=None,
 ) -> Optional[Dict[str, Tuple[float, float]]]:
     """Pin-number -> board-coordinate tips for a placed symbol.
 
@@ -160,7 +199,9 @@ def resolve_pin_tips(
         lib_name, symbol_name = lib_id.split(":", 1)
     else:
         lib_name, symbol_name = "", lib_id
-    tree, _pins = resolve_lib_def(lib_name, symbol_name, unit=unit)
+    tree = embedded.get(lib_id) if embedded else None
+    if tree is None:
+        tree, _pins = resolve_lib_def(lib_name, symbol_name, unit=unit, sch_text=sch_text)
     if tree is None:
         return None
     local = unit_pin_positions(tree, unit=unit)
@@ -179,7 +220,7 @@ def resolve_pin_tips(
 
 
 def resolve_symbol_pins_detailed(
-    lib_id: str, x_mm: float, y_mm: float, rotation_deg: float = 0.0, unit: int = 1
+    lib_id: str, x_mm: float, y_mm: float, rotation_deg: float = 0.0, unit: int = 1, sch_text: Optional[str] = None
 ) -> Optional[Dict[str, Dict[str, Any]]]:
     """Pin-number -> detailed pin metadata (number, name, type, board-coordinate tips)."""
     from .sexpr_summary import find_child, to_float
@@ -188,7 +229,7 @@ def resolve_symbol_pins_detailed(
         lib_name, symbol_name = lib_id.split(":", 1)
     else:
         lib_name, symbol_name = "", lib_id
-    tree, _pins = resolve_lib_def(lib_name, symbol_name, unit=unit)
+    tree, _pins = resolve_lib_def(lib_name, symbol_name, unit=unit, sch_text=sch_text)
     if tree is None:
         return None
 
@@ -196,7 +237,7 @@ def resolve_symbol_pins_detailed(
     for item in tree:
         if isinstance(item, list) and len(item) > 1 and item[0] == "symbol":
             nm = item[1].strip('"') if isinstance(item[1], str) else ""
-            if nm.endswith(f"_{unit}_1") or nm.endswith(f"_{unit}") or "_0_" in nm or nm.endswith("_0"):
+            if _matches_unit(nm, unit):
                 blocks.append(item)
 
     rad = math.radians(rotation_deg)
@@ -252,10 +293,11 @@ def endpoint_report(
     warnings: List[Dict[str, Any]] = []
 
     # Structural checks that need no library geometry.
-    refs: Dict[str, int] = {}
+    refs = {}
     for sym in summary["symbols"]:
-        refs[sym["reference"]] = refs.get(sym["reference"], 0) + 1
-    for ref, count in refs.items():
+        key = (sym["reference"], sym.get("unit", 1))
+        refs[key] = refs.get(key, 0) + 1
+    for (ref, unit), count in refs.items():
         if ref and count > 1:
             errors.append({
                 "kind": "duplicate_reference",
@@ -263,19 +305,28 @@ def endpoint_report(
                 "message": f"Reference '{ref}' appears {count} times",
             })
 
-    # Pin tips per symbol.
+    # Index saved definitions once for large sheets.
+    from .sexpr_summary import children_of, find_child, unquote
+    library = find_child(parse_sexp(sch_text), "lib_symbols") or []
+    embedded = {unquote(node[1]): node for node in children_of(library, "symbol")
+                if len(node) > 1 and not find_child(node, "extends")}
+
     pin_tips: List[Tuple[Tuple[float, float], str, str]] = []  # ((x,y), ref, pin)
     unresolved: List[str] = []
     for sym in summary["symbols"]:
-        tips = resolve_pin_tips(
+        tips = None if sym.get("unsupported_transform") else resolve_pin_tips(
             sym.get("lib_id", ""), sym.get("x_mm", 0.0), sym.get("y_mm", 0.0),
             sym.get("rotation", 0.0),
+            unit=sym.get("unit", 1), embedded=embedded,
         )
         if tips is None:
             unresolved.append(f"{sym.get('reference', '?')} ({sym.get('lib_id', '?')})")
         else:
             for number, pos in tips.items():
                 pin_tips.append((pos, sym.get("reference", ""), number))
+    for sh in summary.get("sheets", []):
+        for p in sh.get("pins", []):
+            pin_tips.append(((p["x_mm"], p["y_mm"]), sh.get("name", "sheet"), p.get("name", "pin")))
     if unresolved:
         warnings.append({
             "kind": "unresolved_library",
@@ -359,3 +410,28 @@ def endpoint_report(
             "unresolved_libraries": len(set(unresolved)),
         },
     }
+
+
+def placed_pins(content, ref, unit=None, instance_id=None):
+    """Resolve one placed instance without matching library or other unit records."""
+    from .sexpr_summary import children_of, find_child, summarize_symbol
+
+    matches = []
+    for block in children_of(parse_sexp(content), "symbol"):
+        sym = summarize_symbol(block)
+        if sym["reference"] != ref or (instance_id and sym["id"] != instance_id):
+            continue
+        number = int((find_child(block, "unit") or ["unit", "1"])[1])
+        if unit is None or int(unit) == number:
+            matches.append((sym, number, block))
+    if len(matches) != 1:
+        raise ValueError(f"Expected one instance of {ref}, found {len(matches)}. Check reference and unit.")
+    sym, number, block = matches[0]
+    lib_id = sym["lib_id"]
+    x, y, rot = sym["x_mm"], sym["y_mm"], sym["rotation"]
+    pins = None
+    style = int((find_child(block, "body_style") or ["body_style", "1"])[1])
+    if not find_child(block, "mirror") and style == 1:
+        pins = resolve_pin_tips(lib_id, x, y, rot, unit=number, sch_text=content)
+    return {"reference": ref, "unit": number, "lib_id": lib_id, "x": x, "y": y,
+            "rotation": rot, "pins": pins or {}}

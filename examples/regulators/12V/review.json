@@ -1,0 +1,133 @@
+{
+  "reference": {
+    "part": "LM7812",
+    "manufacturer": "Texas Instruments",
+    "revision": "SNOSBT0L",
+    "datasheet": "https://www.ti.com/lit/ds/symlink/lm340.pdf",
+    "circuit": "https://www.ti.com/lit/ds/symlink/lm340.pdf#page=14",
+    "figure": 18,
+    "conditions_page": 7,
+    "package": "TO-220",
+    "pins": {
+      "1": "VIN",
+      "2": "GND",
+      "3": "VOUT"
+    },
+    "input_v": [
+      14.5,
+      27
+    ],
+    "output_v": [
+      11.4,
+      12.6
+    ],
+    "load_ma": [
+      5,
+      1000
+    ],
+    "conditions": "Section 6.7, junction 0 to 125 C, PD <=15 W, pulsed test conditions. Not a continuous current rating.",
+    "capacitors": [
+      {
+        "net": "VIN",
+        "return": "GND",
+        "uf": 0.22
+      },
+      {
+        "net": "VOUT",
+        "return": "GND",
+        "uf": 0.1
+      }
+    ],
+    "notes": "Input bypass when remote from the supply filter. Output bypass for transient response. Place near regulator.",
+    "nominal_v": 12
+  },
+  "input_v": 16,
+  "load_ma": 50,
+  "nominal_load_loss_w": 0.2,
+  "limitations": "Review thermal rise, source tolerance, capacitor ratings and protection before use. No input protection.",
+  "parts": {
+    "J1": {
+      "symbol": "Connector_Generic:Conn_01x02",
+      "value": "VIN",
+      "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
+    },
+    "C1": {
+      "symbol": "Device:C",
+      "value": "220n",
+      "footprint": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+    },
+    "U1": {
+      "symbol": "Regulator_Linear:LM7812_TO220",
+      "value": "LM7812",
+      "footprint": "Package_TO_SOT_THT:TO-220-3_Vertical"
+    },
+    "C2": {
+      "symbol": "Device:C",
+      "value": "100n",
+      "footprint": "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+    },
+    "J2": {
+      "symbol": "Connector_Generic:Conn_01x02",
+      "value": "12V OUT",
+      "footprint": "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
+    }
+  },
+  "nets": {
+    "VIN": [
+      "J1.1",
+      "C1.1",
+      "U1.1"
+    ],
+    "GND": [
+      "J1.2",
+      "C1.2",
+      "U1.2",
+      "C2.2",
+      "J2.2"
+    ],
+    "VOUT": [
+      "U1.3",
+      "C2.1",
+      "J2.1"
+    ]
+  },
+  "placements_mm": {
+    "J1": [
+      103,
+      85
+    ],
+    "J2": [
+      133,
+      85
+    ],
+    "U1": [
+      115.46,
+      79
+    ],
+    "C1": [
+      109.0,
+      85
+    ],
+    "C2": [
+      121.0,
+      85
+    ]
+  },
+  "board_mm": [
+    36,
+    26
+  ],
+  "erc": {
+    "violations": [],
+    "violations_count": 0,
+    "sheet_count": 1
+  },
+  "drc": {
+    "status": "clean",
+    "violations": [],
+    "violations_count": 0,
+    "unconnected_items": [],
+    "unconnected_count": 0,
+    "schematic_parity": []
+  }
+}
