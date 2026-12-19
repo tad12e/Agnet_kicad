@@ -2,15 +2,33 @@
 
 Connect an AI assistant to KiCad through the Model Context Protocol (MCP). The assistant can inspect a schematic, trace a pin through the exported netlist, preview a repair, and generate a routed regulator board. KiCad runs the electrical and board checks locally.
 
-**[Download the project ZIP](https://github.com/tad12e/Agnet_kicad/archive/refs/heads/main.zip)** · [Open the 5 V demo folder](examples/regulators/5V) · [Connect an AI client](#connect-an-ai-client) · [Try a wire repair](#try-a-wire-repair)
+**[Explore Orbit 64](examples/orbit64)** · [Download the repository ZIP](https://github.com/tad12e/Agnet_kicad/archive/refs/heads/main.zip) · [Connect an AI client](#connect-an-ai-client) · [Try a wire repair](#try-a-wire-repair)
 
-![KiCad render of the 40 by 26 mm LM7805 board with input and output headers, two bypass capacitors and a TO-220 regulator](examples/regulators/5V/regulator-front.png)
+## Orbit 64 · Six-layer LED panel
 
-*The generated 9 V to 5 V example, rendered in KiCad 10. The board has five through-hole parts, three nets and two copper layers.*
+[![KiCad 3D rendering of the Orbit 64 display with 64 red LEDs between two banks of shift registers](examples/orbit64/orbit.png)](examples/orbit64)
+
+**149 components · 143 nets · 420 pads · 658 trace segments · 6 vias**
+
+Eight cascaded shift registers drive the 8 × 8 display. Each LED has its own output and series resistor. Two internal planes distribute ground and 5 V. An external controller supplies the pattern through J1.
+
+[View the pin map and example pattern](examples/orbit64#controller-interface) · [Schematic](examples/orbit64/Orbit64.kicad_sch) · [PCB](examples/orbit64/Orbit64.kicad_pcb) · [ERC](examples/orbit64/erc.json) · [DRC and schematic comparison](examples/orbit64/drc.json)
+
+KiCad reported zero electrical or board rule violations, zero unconnected items and zero schematic mismatches. Orbit 64 is a custom, unbuilt example for exploring a larger design with the agent. The automatic board generator currently targets the regulator examples below.
 
 ## Open a demo in KiCad
 
-No Python install or AI account is needed to view these projects. Extract the ZIP, open **KiCad 10 → File → Open Project**, then select `examples/regulators/5V/regulator.kicad_pro`. Open the schematic or PCB from the project manager. In PCB Editor, press **Alt+3** for the 3D viewer.
+No Python install or AI account is needed to view the projects. Extract the repository ZIP and choose **KiCad 10 → File → Open Project**. Select `examples/orbit64/Orbit64.kicad_pro`, open the PCB and press **Alt+3** for the 3D viewer.
+
+Try asking a connected assistant to inspect the schematic with this prompt.
+
+> Trace U1 pin 15 to its LED, identify the resistor in that path, and show which connector brings in the serial data. Leave the design unchanged.
+
+## Regulator examples
+
+For a smaller project, open `examples/regulators/5V/regulator.kicad_pro`.
+
+![KiCad render of the LM7805 regulator board](examples/regulators/5V/regulator-front.png)
 
 | Example | Nominal input | Board | Design files | KiCad checks |
 | --- | ---: | --- | --- | --- |
