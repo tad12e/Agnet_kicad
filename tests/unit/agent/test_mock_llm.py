@@ -2,11 +2,42 @@
 
 import os
 from tests import mock_pcbnew
-from kicad_agent.agent.agent import KiCadAgent
+from kicad_agent.agent.controller import AgentController
 from kicad_agent.agent.decisions import AgentDecision, DecisionType
 from kicad_agent.backends.pcbnew import PcbnewBackend
 from kicad_agent.backends.sexpr import SexprBackend
 from kicad_agent.providers.llm import MockLLMProvider
+
+
+class SchematicFixture(PcbnewBackend):
+    """Give the mock PCB backend actual schematic geometry for the controller wire checks."""
+    def __init__(self,folder,start,end):
+        super().__init__()
+        self.path = folder / "mock.kicad_sch"
+        self.terminals = [start,end]
+        self.segments = []
+        self.write_sheet()
+
+    def write_sheet(self):
+        text = ['(kicad_sch']
+        for x,y in self.terminals:
+            text.append(f'(label "NET" (at {x} {y} 0))')
+        for (a,b),(c,d) in self.segments:
+            text.append(f'(wire (pts (xy {a} {b}) (xy {c} {d})))')
+        self.path.write_text("\n".join(text+[")"]),encoding="utf8")
+
+    def execute(self,action):
+        result = super().execute(action)
+        if result.success and action.action_type.value=="add_wire":
+            self.segments.append((action.parameters["start"], action.parameters["end"]))
+            self.write_sheet()
+        return result
+
+    def get_state(self,domain="pcb"):
+        state = super().get_state(domain)
+        if domain=="schematic":
+            state["file"] = str(self.path)
+        return state
 
 
 def test_mock_llm_led_circuit_reasoning():
@@ -16,7 +47,7 @@ def test_mock_llm_led_circuit_reasoning():
     backend._pcbnew = mock_pcbnew
     backend._board = mock_pcbnew.GetBoard()
 
-    agent = KiCadAgent(backend=backend)
+    agent = AgentController(backend=backend, llm_provider=MockLLMProvider())
     result = agent.run("Build a simple LED circuit", domain="schematic")
 
     assert result["success"]
@@ -29,14 +60,14 @@ def test_mock_llm_led_circuit_reasoning():
     assert "R1" in refs
 
 
-def test_mock_llm_5v_regulator_circuit():
+def test_mock_llm_5v_regulator_circuit(tmp_path):
     """Verify multi-turn engineering reasoning for 'Build a 5V regulated power supply using an LM7805'."""
     mock_pcbnew.ResetBoard()
-    backend = PcbnewBackend()
+    backend = SchematicFixture(tmp_path,(80,100),(100,100))
     backend._pcbnew = mock_pcbnew
     backend._board = mock_pcbnew.GetBoard()
 
-    agent = KiCadAgent(backend=backend)
+    agent = AgentController(backend=backend, llm_provider=MockLLMProvider())
     result = agent.run("Build a 5V regulated power supply using an LM7805", domain="schematic")
 
     assert result["success"]
@@ -47,12 +78,14 @@ def test_mock_llm_5v_regulator_circuit():
     assert "U1" in refs
     assert "C1" in refs
     assert "C2" in refs
+    assert "R1" in refs and "D1" in refs
+    assert len([a for a in result["completed_actions"] if a["action_type"]=="add_wire"])==1
 
 
-def test_mock_llm_adaptive_error_recovery():
+def test_mock_llm_adaptive_error_recovery(tmp_path):
     """Verify adaptive error recovery: failing wire -> inspect pins -> corrected wire."""
     mock_pcbnew.ResetBoard()
-    backend = PcbnewBackend()
+    backend = SchematicFixture(tmp_path,(100,80),(100,100))
     backend._pcbnew = mock_pcbnew
     backend._board = mock_pcbnew.GetBoard()
 
@@ -102,7 +135,7 @@ def test_mock_llm_adaptive_error_recovery():
     ]
 
     llm = MockLLMProvider(decisions=scripted_decisions)
-    agent = KiCadAgent(backend=backend, llm_provider=llm)
+    agent = AgentController(backend=backend, llm_provider=llm)
     result = agent.run("Build LED circuit with error recovery", domain="schematic")
 
     assert result["success"]

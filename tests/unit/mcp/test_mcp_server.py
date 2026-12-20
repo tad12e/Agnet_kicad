@@ -11,7 +11,7 @@ import shutil
 from kicad_agent.agent.tools import ALL_TOOLS_SCHEMA
 from kicad_agent.agent.runtime import AgentRuntime
 from kicad_agent.mcp.server import all_tool_definitions
-from kicad_agent.mcp.session import MCPSession
+from kicad_agent.mcp.session import MCPSession, SERVER_TOOLS_SCHEMA
 
 
 def _fresh_session():
@@ -20,7 +20,8 @@ def _fresh_session():
 
 def test_mcp_tool_schemas_complete():
     tools = all_tool_definitions()
-    assert len(tools) == 41  # 8 session + 1 tier2 + 19 pcb + 13 schematic
+    assert len(tools) == len(SERVER_TOOLS_SCHEMA) + len(ALL_TOOLS_SCHEMA)
+    assert len({t["name"] for t in tools}) == len(tools)
     assert len(ALL_TOOLS_SCHEMA) == 32
     names = [t["name"] for t in tools]
     for expected in (

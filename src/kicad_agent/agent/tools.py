@@ -12,7 +12,7 @@ from ..backends.base import KiCadBackend
 from ..core.actions import Action, ActionDomain, ActionType
 from ..core.results import ActionResult
 from ..core.validator import ActionValidator
-from ..core.contracts import PermissionDecision
+from ..core.contracts import PermissionDecision, PermissionRequest
 from ..core.permissions import PermissionPolicy, TOOL_RISKS, ToolRisk
 
 
@@ -537,13 +537,14 @@ class ToolRegistry:
             }
         risk = TOOL_RISKS.get(tool_name, ToolRisk.LOW)
         decision = self.permission_policy.decide(risk)
-        if decision is PermissionDecision.ASK and approval is not PermissionDecision.ALLOW:
+        if decision is PermissionDecision.ASK and approval not in (PermissionDecision.ALLOW, PermissionDecision.DENY):
             return {
                 "status": "approval_required",
                 "code": "APPROVAL_REQUIRED",
                 "tool": tool_name,
+                "approval_request": PermissionRequest(action=act, reason=f"Approve {tool_name}?", risk=risk.value).to_dict(),
             }
-        if decision is PermissionDecision.DENY and approval is not PermissionDecision.ALLOW:
+        if decision is PermissionDecision.DENY or approval is PermissionDecision.DENY:
             return {
                 "status": "error",
                 "code": "PERMISSION_DENIED",

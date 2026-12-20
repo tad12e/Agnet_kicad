@@ -32,7 +32,7 @@ class PermissionPolicy:
         if isinstance(target, Action):
             risk = self._action_risk(target)
             decision = self.decide(risk)
-            if approval is not None:
+            if approval is not None and decision is not PermissionDecision.DENY:
                 decision = approval
             request = None
             if decision is not PermissionDecision.ALLOW:
@@ -82,8 +82,8 @@ class PermissionResult:
 TOOL_RISKS: Dict[str, ToolRisk] = {
     "remove_footprint": ToolRisk.HIGH,
     "delete_symbol": ToolRisk.HIGH,
-    "add_track": ToolRisk.HIGH,
-    "add_via": ToolRisk.HIGH,
+    "add_track": ToolRisk.LOW,
+    "add_via": ToolRisk.LOW,
     "create_zone": ToolRisk.HIGH,
     "load_board": ToolRisk.HIGH,
     "save_board": ToolRisk.HIGH,

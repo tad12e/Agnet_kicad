@@ -18,3 +18,8 @@ class KiCadAIAgentPlugin(pcbnew.ActionPlugin):
         dialog.Show()
 
 KiCadAIAgentPlugin().register()
+
+from .design_inspector import InspectorAction
+
+inspector_action = InspectorAction()
+inspector_action.register()

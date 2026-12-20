@@ -1,0 +1,23 @@
+name: Windows beta bug
+description: Report a reproducible KiCad Inspector or MCP problem
+title: "[Beta] "
+body:
+  - type: markdown
+    attributes:
+      value: This is public. Remove secrets, personal paths and proprietary circuit data.
+  - type: textarea
+    id: environment
+    attributes:
+      label: KiCad, plugin and Windows versions, installation method
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps, expected result and actual result
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized error or example project

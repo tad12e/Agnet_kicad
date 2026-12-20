@@ -9,6 +9,9 @@ and routes every tool call to the right ToolRegistry.
 from __future__ import annotations
 
 import os
+import uuid
+from ..core.session_snapshot import (SessionSnapshot, SessionSnapshotStore, SnapshotError,
+                                     RESUMABLE_STATUSES, SNAPSHOT_VERSION)
 from typing import Any, Dict, Optional
 
 from ..agent.tools import (
@@ -30,6 +33,14 @@ SCHEMATIC_TOOL_NAMES = frozenset(
 )
 
 SESSION_TOOLS_SCHEMA = [
+    *[{"name": name, "description": description,
+       "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}
+      for name,description in (("save_session","Save open file paths to a new local JSON snapshot."),
+                               ("resume_session","Restore file paths from a trusted local session snapshot."))],
+    {"name": "approve_action", "description": "Resolve a pending save only after explicit user approval or refusal.",
+     "input_schema": {"type": "object", "properties": {"request_id": {"type":"string"},
+                      "decision":{"type":"string","enum":["allow","deny"]}}, "required":["request_id","decision"]}},
+
     {
         "name": "open_schematic",
         "description": "Open a .kicad_sch file as the active schematic for later tool calls. In live (IPC) mode, open the same file in KiCad so reads and writes hit the same document.",
@@ -179,6 +190,8 @@ class MCPSession:
     ):
         """mode: 'sexpr' (files only), 'ipc' (live lanes with file fallback),
         'auto' (live lanes when KiCad's socket exists, else files only)."""
+        self.session_id = str(uuid.uuid4())
+        self.pending_save = None
         self.mode = mode
         self.socket_path = socket_path
         self.sch_path: Optional[str] = None
@@ -333,6 +346,7 @@ class MCPSession:
         if not resolved.lower().endswith(".kicad_sch"):
             return {"status": "error", "code": "WRONG_FILE_TYPE",
                     "message": f"Not a .kicad_sch file: {path}"}
+        self.pending_save = None
         self.sch_path = resolved
         self.file_backend.load_schematic(resolved)
         if self.sch_backend is not self.file_backend:
@@ -356,6 +370,7 @@ class MCPSession:
         if not resolved.lower().endswith(".kicad_pcb"):
             return {"status": "error", "code": "WRONG_FILE_TYPE",
                     "message": f"Not a .kicad_pcb file: {path}"}
+        self.pending_save = None
         self.pcb_path = resolved
         self.file_backend.load_board(resolved)
         if self.pcb_backend is not self.file_backend:
@@ -397,8 +412,40 @@ class MCPSession:
                 "file": self.pcb_path, "data": res.data,
                 "error": str(res.error) if res.error else None}
 
+    def snapshot(self, name, path):
+        if not isinstance(path,str) or not path.lower().endswith(".json"):
+            return {"status":"error","code":"EXPECTED_JSON_PATH"}
+        if self.live or self.llm_agent or self.pending_save:
+            return {"status":"error","code":"SESSION_NOT_RESUMABLE"}
+        try:
+            if name=="save_session":
+                if os.path.lexists(os.path.expanduser(path)):
+                    return {"status":"error","code":"FILE_EXISTS"}
+                snapshot = SessionSnapshot(session_id=self.session_id,status="pending",mode="build",
+                    backend="sexpr",schematic=self.sch_path,pcb=self.pcb_path)
+                return {"status":"success","snapshot_version":SNAPSHOT_VERSION,
+                        **SessionSnapshotStore.save(path,snapshot)}
+            saved = SessionSnapshotStore.load(path)
+            if saved.status not in RESUMABLE_STATUSES or saved.backend!="sexpr" or saved.pending_approvals:
+                return {"status":"error","code":"SESSION_NOT_RESUMABLE"}
+            temp = MCPSession(mode="sexpr",provider=self.llm_provider)
+            for f,op in ((saved.schematic,temp.open_schematic),(saved.pcb,temp.open_pcb)):
+                if f:
+                    result = op(f)
+                    if result["status"]!="success":
+                        return result
+            temp.session_id = saved.session_id
+            self.__dict__.update(temp.__dict__)
+            return self.session_info()
+        except (ValueError,TypeError,OSError,AttributeError,KeyError) as exc:
+            return {"status":"error","code":getattr(exc,"code","BAD_SNAPSHOT"),"message":str(exc)}
+
     def session_info(self) -> Dict[str, Any]:
         return {
+            "session_status":"waiting_approval" if self.pending_save else "pending",
+            "session_id":self.session_id,
+            "ipc":({"schematic":self.sch_backend.connection_status(),
+                    "pcb":self.pcb_backend.connection_status()} if self.live else None),
             "status": "success",
             "mode": self.mode,
             "live": self.live,
@@ -422,10 +469,24 @@ class MCPSession:
                 return {"status": "error", "code": "MISSING_ARGUMENT",
                         "message": "open_pcb requires 'path'"}
             return self.open_pcb(str(args["path"]))
-        if tool_name == "save_schematic":
-            return self.save_schematic()
-        if tool_name == "save_pcb":
-            return self.save_pcb()
+        if tool_name in ("save_session","resume_session"):
+            return self.snapshot(tool_name,args.get("path"))
+        if tool_name in ("save_schematic","save_pcb"):
+            path = self.sch_path if tool_name=="save_schematic" else self.pcb_path
+            if not path:
+                return {"status":"error","code":"NO_ACTIVE_DOCUMENT"}
+            request = {"request_id":str(uuid.uuid4()),"tool":tool_name,"path":path,
+                       "message":"Confirm document save. File-mode edits already write in place."}
+            self.pending_save = request.copy()
+            return {"status":"approval_required","code":"APPROVAL_REQUIRED","approval_request":request}
+        if tool_name=="approve_action":
+            pending = self.pending_save
+            if not pending or pending["request_id"]!=args.get("request_id"):
+                return {"status":"error","code":"UNKNOWN_APPROVAL"}
+            self.pending_save = None
+            if args.get("decision")!="allow":
+                return {"status":"error","code":"PERMISSION_DENIED"}
+            return self.save_schematic() if pending["tool"]=="save_schematic" else self.save_pcb()
         if tool_name == "session_info":
             return self.session_info()
         if tool_name == "start_llm_task":
@@ -440,7 +501,9 @@ class MCPSession:
             if "approved" not in args:
                 return {"status": "error", "code": "MISSING_ARGUMENT",
                         "message": "resolve_llm_approval requires 'approved'"}
-            return self.resolve_llm_approval(bool(args["approved"]))
+            if type(args["approved"]) is not bool:
+                return {"status":"error","code":"INVALID_APPROVAL"}
+            return self.resolve_llm_approval(args["approved"])
         if tool_name == "cancel_llm_task":
             return self.cancel_llm_task()
         if tool_name == "save_llm_session":
@@ -472,7 +535,15 @@ class MCPSession:
                 if tool_name not in ("search_symbols",) and not self.sch_path:
                     return {"status": "error", "code": "NO_ACTIVE_DOCUMENT",
                             "message": "No schematic open. Call open_schematic first."}
-                return self.sch_tools.execute_tool(tool_name, args, domain="schematic")
+                result = self.sch_tools.execute_tool(tool_name, args, domain="schematic")
+                if result.get("status")=="success":
+                    data = result.get("data") or {}
+                    if tool_name=="get_schematic_state":
+                        result["schematic"] = data
+                    if tool_name=="verify_schematic_connectivity":
+                        result.update(errors=data.get("errors",[]), warnings=data.get("warnings",[]),
+                                      connected=("errors" in data and not data["errors"] and not data.get("warnings")))
+                return result
             if tool_name not in {t["name"] for t in ALL_TOOLS_SCHEMA}:
                 return {"status": "error", "code": "UNKNOWN_TOOL", "message": f"Unknown tool: {tool_name}"}
             return self.pcb_tools.execute_tool(tool_name, args)

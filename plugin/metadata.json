@@ -1,8 +1,8 @@
 {
   "$schema": "https://go.kicad.org/pcm/schemas/v1",
   "name": "KiCad AI Copilot & MCP",
-  "description": "Natural language AI assistant and Model Context Protocol (MCP) server for KiCad",
-  "description_full": "An autonomous AI design assistant and Model Context Protocol (MCP) server for KiCad. Chat directly inside KiCad with Gemini or Anthropic to generate schematics, place components, and route traces, or 1-click connect to Claude Desktop and Cursor.",
+  "description": "KiCad 10 Design Inspector for Windows. Check saved projects and preview supported repairs.",
+  "description_full": "Export HTML, CSV and JSON reports, check setup in Guide and customize the Inspector. Inspect saved projects in PCB Editor, compare ERC and DRC results, locate matching board items and trace connections in linked PCB and schematic previews. Compare schematic and board values and verify a synchronized copy. Review net topology offline and ask an optional AI provider about selected evidence. Review local repair candidates with an optional AI planner. Preview selected wire repairs with backups and undo. Inspect local PDF datasheets, regulator circuits and compatibility limits.",
   "category": "Schematic and PCB Automation",
   "author": {
     "name": "tad12e",
@@ -16,14 +16,14 @@
   },
   "versions": [
     {
-      "version": "1.0.0",
-      "status": "stable",
+      "version": "1.7.1",
+      "status": "testing",
       "kicad_version": "10.0",
       "platforms": [
-        "windows",
-        "linux",
-        "macos"
+        "windows"
       ]
     }
-  ]
+  ],
+  "identifier": "com.github.tad12e.kicad-agent",
+  "type": "plugin"
 }

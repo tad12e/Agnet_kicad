@@ -7,6 +7,8 @@ from typing import Callable, Optional
 # Ensure src/ is on path
 _repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 _src_dir = os.path.join(_repo_root, "src")
+if os.path.isdir(os.path.join(os.path.dirname(__file__), "kicad_agent")):
+    _src_dir = os.path.dirname(__file__)
 if _src_dir not in sys.path:
     sys.path.insert(0, _src_dir)
 
@@ -42,9 +44,19 @@ def create_plugin_session(provider_override=None, sch_path: str = "", pcb_path: 
         provider = provider_override
     elif provider_name in ("gemini", "google"):
         key = cfg.get("gemini_api_key") or os.environ.get("GEMINI_API_KEY", "")
+        if not key:
+            raise ValueError("Set a Gemini key in Settings or use the offline board summary.")
+        from importlib.util import find_spec
+        if not find_spec("openai"):
+            raise RuntimeError("Gemini needs the openai Python package in KiCad's Python environment.")
         provider = GeminiProvider(api_key=key, model=cfg.get("model", "gemini-2.5-flash"))
     else:
         key = cfg.get("anthropic_api_key") or os.environ.get("ANTHROPIC_API_KEY", "")
+        if not key:
+            raise ValueError("Set an Anthropic key in Settings or use the offline board summary.")
+        from importlib.util import find_spec
+        if not find_spec("anthropic"):
+            raise RuntimeError("Install anthropic in KiCad's Python environment.")
         provider = AnthropicProvider(api_key=key, model=cfg.get("model", "claude-3-7-sonnet-20250219"))
 
     session = MCPSession(mode="sexpr", provider=provider)

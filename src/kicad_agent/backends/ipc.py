@@ -748,6 +748,9 @@ class IPCBackend(KiCadBackend):
                 data={
                     "fallback_used": True,
                     "ipc_error": ipc_error.message,
+                    "fallback_success": False,
+                    "fallback_error": {"category": ErrorCategory.INVALID_ACTION.value,
+                                       "message": "Live junction writes are unsupported by this fallback."},
                 },
                 execution_time_ms=(time.time() - t0) * 1000,
                 backend_used=f"ipc->{self.fallback.name}",

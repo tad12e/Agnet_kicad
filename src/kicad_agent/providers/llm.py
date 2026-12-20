@@ -185,12 +185,24 @@ class MockLLMProvider(LLMProvider):
                     arguments={"reference": "C2", "value": "0.1uF", "lib_id": "Device:C", "x": 120.0, "y": 100.0},
                     reasoning_summary="Placing output filter capacitor C2 (0.1uF).",
                 )
-            elif len(context.recent_actions) < 5:
+            elif len(context.recent_actions) == 3:
                 return AgentDecision(
                     decision_type=DecisionType.TOOL_CALL,
                     tool_name="add_wire" if domain == "schematic" else "add_track",
                     arguments={"start": (80.0, 100.0), "end": (100.0, 100.0)},
                     reasoning_summary="Connecting input rail from C1 to U1 Vin.",
+                )
+            elif "R1" not in existing_refs or "D1" not in existing_refs:
+                # The mock power_supply task includes an indicator and resistor.
+                resistor = "R1" not in existing_refs
+                return AgentDecision(
+                    decision_type=DecisionType.TOOL_CALL,
+                    tool_name="add_symbol" if domain=="schematic" else "add_footprint",
+                    arguments={"reference":"R1" if resistor else "D1",
+                               "value":"1k" if resistor else "GREEN",
+                               "lib_id":"Device:R" if resistor else "Device:LED",
+                               "x":140.0, "y":80.0 if resistor else 120.0},
+                    reasoning_summary="Place the requested power indicator components.",
                 )
             else:
                 return AgentDecision(

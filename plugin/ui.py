@@ -6,14 +6,14 @@ import wx
 
 from .agent import run_agent, get_active_files
 from .config import load_config, save_config
-from .mcp_config_helper import auto_configure_all
+
 
 
 class SettingsDialog(wx.Dialog):
     """Configuration dialog for API keys and LLM providers."""
 
     def __init__(self, parent):
-        super().__init__(parent, title="AI Agent Settings", size=(420, 320))
+        super().__init__(parent, title="AI Agent Settings", size=(465, 382))
         self.cfg = load_config()
         self._build_ui()
 
@@ -28,11 +28,11 @@ class SettingsDialog(wx.Dialog):
         self.choice_provider.SetStringSelection(current_provider if current_provider in ["Gemini", "Anthropic"] else "Gemini")
 
         # Gemini API Key
-        lbl_g = wx.StaticText(panel, label="Gemini API Key:")
+        lbl_g = wx.StaticText(panel, label="Gemini API key (this KiCad session only)")
         self.txt_gemini = wx.TextCtrl(panel, style=wx.TE_PASSWORD, value=self.cfg.get("gemini_api_key", ""))
 
         # Anthropic API Key
-        lbl_a = wx.StaticText(panel, label="Anthropic API Key:")
+        lbl_a = wx.StaticText(panel, label="Anthropic API key (this KiCad session only)")
         self.txt_anthropic = wx.TextCtrl(panel, style=wx.TE_PASSWORD, value=self.cfg.get("anthropic_api_key", ""))
 
         # Model Name
@@ -69,7 +69,11 @@ class SettingsDialog(wx.Dialog):
         self.cfg["gemini_api_key"] = self.txt_gemini.GetValue().strip()
         self.cfg["anthropic_api_key"] = self.txt_anthropic.GetValue().strip()
         self.cfg["model"] = self.txt_model.GetValue().strip()
-        save_config(self.cfg)
+        try:
+            save_config(self.cfg)
+        except (ValueError,OSError) as exc:
+            wx.MessageBox(str(exc),"Could not save preferences",parent=self)
+            return
         self.EndModal(wx.ID_OK)
 
 
@@ -92,13 +96,15 @@ class AgentSidebarDialog(wx.Frame):
         self.domain_choice.SetSelection(0)
 
         self.btn_settings = wx.Button(panel, label="⚙️ Settings")
-        self.btn_mcp_setup = wx.Button(panel, label="⚡ Connect Claude/Cursor")
+        self.btn_mcp_setup = wx.Button(panel, label="MCP guide")
 
         top_hbox.Add(lbl_target, flag=wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, border=5)
         top_hbox.Add(self.domain_choice, proportion=1, flag=wx.RIGHT, border=5)
         top_hbox.Add(self.btn_settings, flag=wx.RIGHT, border=5)
         top_hbox.Add(self.btn_mcp_setup)
 
+        summary = wx.Button(panel, label="Inspect board offline")
+        summary.Bind(wx.EVT_BUTTON, self.inspect_board)
         # Chat display area
         self.chat_display = wx.TextCtrl(
             panel, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_RICH2
@@ -114,6 +120,7 @@ class AgentSidebarDialog(wx.Frame):
 
         # Main Layout
         vbox.Add(top_hbox, flag=wx.EXPAND | wx.ALL, border=8)
+        vbox.Add(summary, flag=wx.LEFT | wx.BOTTOM, border=8)
         vbox.Add(self.chat_display, proportion=1, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
         vbox.Add(input_hbox, flag=wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, border=8)
         panel.SetSizer(vbox)
@@ -129,6 +136,15 @@ class AgentSidebarDialog(wx.Frame):
         active_doc = sch_file or pcb_file or "Default Project"
         self.append_message("System", f"🚀 KiCad AI Copilot ready!\nActive file: {os.path.basename(active_doc)}")
 
+    def inspect_board(self, event):
+        if self.board is None:
+            self.append_message("Board", "Open a PCB first.")
+            return
+        footprints = list(self.board.GetFootprints())
+        self.append_message("Board", f"{len(footprints)} footprints, "
+                            f"{sum(1 for f in footprints for pad in f.Pads())} pads, "
+                            f"{self.board.GetCopperLayerCount()} copper layers.")
+
     def on_open_settings(self, event):
         dlg = SettingsDialog(self)
         if dlg.ShowModal() == wx.ID_OK:
@@ -136,15 +152,7 @@ class AgentSidebarDialog(wx.Frame):
         dlg.Destroy()
 
     def on_mcp_setup(self, event):
-        results = auto_configure_all()
-        lines = []
-        for name, ok, path in results:
-            status = "✅ Configured" if ok else "❌ Failed"
-            lines.append(f"{name}: {status}")
-
-        msg = "Automatic MCP Configuration Results:\n\n" + "\n".join(lines) + "\n\nYou can now restart Claude Desktop or Cursor to use KiCad MCP tools!"
-        wx.MessageBox(msg, "MCP 1-Click Setup", wx.OK | wx.ICON_INFORMATION)
-        self.append_message("System", "⚡ MCP Configuration applied to Claude & Cursor.")
+        wx.LaunchDefaultBrowser("https://github.com/tad12e/Agnet_kicad#connect-an-ai-client")
 
     def on_send(self, event):
         msg = self.input.GetValue().strip()
@@ -192,3 +200,4 @@ class AgentSidebarDialog(wx.Frame):
 
     def append_status(self, text: str):
         self.chat_display.AppendText(f"  {text}\n")
+

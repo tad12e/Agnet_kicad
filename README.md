@@ -1,8 +1,21 @@
 # KiCad AI Agent
 
+**Windows public beta · KiCad 10** · [Download the plugin](https://github.com/tad12e/Agnet_kicad/releases/tag/v1.7.1-beta.1) · [Website](https://tad12e.github.io/Agnet_kicad/) · [Report a bug](https://github.com/tad12e/Agnet_kicad/issues/new/choose)
+
+The Inspector runs locally. You can install it without Python setup, an AI key or cloud hosting. Try the [practice project](website/downloads/Orbit64-Repair-Lab.zip) on a copy. Review every proposed fix. These tools cannot certify a board for fabrication.
+
+
 Connect an AI assistant to KiCad through the Model Context Protocol (MCP). The assistant can inspect a schematic, trace a pin through the exported netlist, preview a repair, and generate a routed regulator board. KiCad runs the electrical and board checks locally.
 
 **[Explore Orbit 64](examples/orbit64)** · [Download the repository ZIP](https://github.com/tad12e/Agnet_kicad/archive/refs/heads/main.zip) · [Connect an AI client](#connect-an-ai-client) · [Try a wire repair](#try-a-wire-repair)
+
+## Use Design Inspector inside KiCad 10
+
+[Download the plugin ZIP](website/downloads/kicad-agent.zip) · [Installation and shortcuts](INSPECTOR.md) · [Sample inspection report](examples/inspector/Orbit64-inspection.html)
+
+Keep the plugin ZIP intact. In KiCad's project manager, choose **Plugin and Content Manager → Install from File**. Apply changes and restart KiCad. Open a saved board and select **Tools → External Plugins → KiCad Design Inspector**. Press **F1** for setup checks or **F5** to scan. Local checks work without an AI account or a separate MCP server.
+
+The sample report uses a deliberately damaged copy of Orbit 64. Download the HTML file and open it locally to see all four findings.
 
 ## Orbit 64 · Six-layer LED panel
 
@@ -39,6 +52,16 @@ For a smaller project, open `examples/regulators/5V/regulator.kicad_pro`.
 All three examples passed KiCad ERC, DRC and schematic-to-PCB comparison with zero unconnected items. Each report includes the component list, pin groups, placement coordinates and check results.
 
 > **Hardware status** — These are unbuilt review projects for a nominal 50 mA load. They have no input protection. Before fabrication, verify the exact parts, polarity, capacitor ratings, supply tolerance and thermal performance. The [TI datasheet](https://www.ti.com/lit/ds/symlink/lm340.pdf#page=14) shows the regulator circuit in Figure 18.
+
+## Choose your connection
+
+| Goal | What runs where |
+| --- | --- |
+| Inspect saved files in KiCad | Install the plugin ZIP. No server required. |
+| Use an AI client that launches local MCP tools | Install the source and run the stdio server below on the same PC. File edits can be immediate. Work on a copy. |
+| Ask ChatGPT without an API key | Use Repairs → AI Plan → Copy prompt. Inspect the evidence before sharing it, then paste the JSON reply back into KiCad. |
+| Try HTTP MCP locally | [Local demo](LOCAL-WEB.md) provides templates and examples only. It cannot edit your desktop project. |
+| Connect ChatGPT directly to MCP | Requires a compatible workspace and an authenticated, reachable server or supported tunnel. [OpenAI setup](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). No public endpoint is provided. |
 
 ## Connect an AI client
 
@@ -115,4 +138,4 @@ Automatic layout currently covers the regulator family above. Complex boards sti
 - [Schematic repair](src/kicad_agent/schematic/wire_repair.py) and [KiCad checks](src/kicad_agent/verification/kicad_checks.py)
 - [Regulator generator](src/kicad_agent/pcb/regulator.py) and [component data](src/kicad_agent/schematic/component_data.py)
 
-Run the focused tests with `.venv\Scripts\python.exe -m pytest tests/unit/mcp/test_engineering.py tests/unit/mcp/test_design_tools.py tests/unit/test_wire_repair.py -q`. The broader unit suite still has known failures in legacy agent, IPC and MCP session tests.
+Run the focused tests with `.venv\Scripts\python.exe -m pytest tests/unit/mcp/test_engineering.py tests/unit/mcp/test_design_tools.py tests/unit/test_wire_repair.py -q`. Run the full unit suite with python -m pytest tests/unit.

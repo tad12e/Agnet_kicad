@@ -80,7 +80,7 @@ class SessionMessage:
     created_at: float = field(default_factory=time.time)
 
     def to_dict(self) -> Dict[str, Any]:
-        return _serialize(self.__dict__)
+        return _serialize(dict(self.__dict__, role=self.role, message_type=self.message_type))
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "SessionMessage":

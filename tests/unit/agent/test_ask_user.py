@@ -1,7 +1,7 @@
 """Unit tests for ASK_USER interactive clarification handling."""
 
 from tests import mock_pcbnew
-from kicad_agent.agent.agent import KiCadAgent
+from kicad_agent.agent.controller import AgentController
 from kicad_agent.backends.pcbnew import PcbnewBackend
 from kicad_agent.agent.decisions import AgentDecision, DecisionType
 from kicad_agent.providers.llm import MockLLMProvider
@@ -22,7 +22,7 @@ def test_ask_user_when_requirements_missing():
         )
     ])
 
-    agent = KiCadAgent(backend=backend, llm_provider=llm)
+    agent = AgentController(backend=backend, llm_provider=llm)
     result = agent.run("Build an ambiguous power supply", domain="schematic")
 
     assert result["status"] == "awaiting_user"

@@ -927,7 +927,38 @@ class SexprBackend(KiCadBackend):
             raise FileNotFoundError(f"PCB file not found: {filepath}")
         return self.get_state("pcb")
 
+    def notify_live_kicad_reload(self, target_filepath: Optional[str] = None) -> bool:
+        """If KiCad GUI is running with this PCB open, signal it to reload cleanly live."""
+        target = target_filepath or self.pcb_filepath
+        if not target:
+            return False
+        try:
+            from ..ipc.client import KiCadIPCClient
+            from ..ipc.pcb.messages_pcb import get_editor_command
+            from ..ipc.pcb.snapshot import PCBSnapshotReader
+            from ..ipc.messages import DocumentType
+            from google.protobuf.empty_pb2 import Empty
+
+            client = KiCadIPCClient(timeout_ms=1000)
+            client.connect()
+            reader = PCBSnapshotReader(client)
+            doc = reader._get_document(DocumentType.DOCTYPE_PCB)
+            doc_filename = getattr(doc, "board_filename", "")
+            target_filename = os.path.basename(target)
+            if doc_filename and doc_filename.lower() == target_filename.lower():
+                RevertDocument = get_editor_command("RevertDocument")
+                cmd = RevertDocument()
+                cmd.document.CopyFrom(doc)
+                client.send(cmd, Empty)
+                client.close()
+                return True
+            client.close()
+        except Exception:
+            pass
+        return False
+
     def save_board(self, filepath: Optional[str] = None) -> bool:
+        self.notify_live_kicad_reload(filepath)
         return True
 
     def load_schematic(self, filepath: str) -> Dict[str, Any]:
@@ -1065,7 +1096,28 @@ class SexprBackend(KiCadBackend):
             if action.action_type == ActionType.ADD_FOOTPRINT:
                 if not self.pcb_filepath:
                     raise AgentError(category=ErrorCategory.FILE_ERROR, message="No PCB file set for S-expr execution")
-                fp_id = p.get("footprint_id", p.get("footprint_name", p.get("lib_id", "Resistor_SMD:R_0402_1005Metric")))
+                fp_id = p.get("footprint_id")
+                if not fp_id:
+                    lib = p.get("footprint_lib", "")
+                    name = p.get("footprint_name", "")
+                    if lib and name:
+                        if lib.endswith(".pretty"):
+                            lib = lib[:-7]
+                        fp_id = f"{lib}:{name}"
+                    elif name:
+                        fp_id = name
+                    else:
+                        ctype = str(p.get("component_type", "")).lower()
+                        if "resistor" in ctype or "res" in ctype:
+                            fp_id = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
+                        elif "cap" in ctype:
+                            fp_id = "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"
+                        elif "led" in ctype:
+                            fp_id = "LED_THT:LED_D5.0mm"
+                        elif "ic" in ctype or "timer" in ctype:
+                            fp_id = "Package_DIP:DIP-8_W7.62mm"
+                        else:
+                            fp_id = p.get("lib_id", "Resistor_SMD:R_0402_1005Metric")
                 fp_uuid = add_footprint_to_pcb(
                     pcb_path=self.pcb_filepath,
                     footprint_id=fp_id,

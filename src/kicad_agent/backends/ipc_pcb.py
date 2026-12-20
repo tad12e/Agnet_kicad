@@ -166,18 +166,42 @@ class IPCPCBBackend(KiCadBackend):
     # Documents: IPC works on the LIVE open board, never on files.
     # ------------------------------------------------------------------
 
-    def load_board(self, filepath: str) -> Dict[str, Any]:
-        raise AgentError(
-            category=ErrorCategory.INVALID_ACTION,
-            message="IPCPCBBackend manages the live open PCB, not files. Use "
-            "PcbnewBackend/SexprBackend to load board files.",
-        )
+    def load_board(self, filepath: str = "") -> Dict[str, Any]:
+        """Reload the live open PCB in the KiCad GUI from disk."""
+        from google.protobuf.empty_pb2 import Empty
+        from ..ipc.pcb.messages_pcb import get_editor_command
+        doc = self._get_document(DocumentType.DOCTYPE_PCB)
+        RevertDocument = get_editor_command("RevertDocument")
+        cmd = RevertDocument()
+        cmd.document.CopyFrom(doc)
+        try:
+            self.client.send(cmd, Empty)
+        except Exception as e:
+            raise AgentError(
+                category=ErrorCategory.IPC_ERROR,
+                message=f"Failed to reload live board: {e}",
+            ) from e
+        return {
+            "reloaded": True,
+            "board_filename": getattr(doc, "board_filename", ""),
+        }
 
     def save_board(self, filepath: Optional[str] = None) -> bool:
-        raise AgentError(
-            category=ErrorCategory.INVALID_ACTION,
-            message="IPCPCBBackend cannot save files. Use PcbnewBackend/SexprBackend.",
-        )
+        """Save the live open board to disk via IPC."""
+        from google.protobuf.empty_pb2 import Empty
+        from ..ipc.pcb.messages_pcb import get_editor_command
+        doc = self._get_document(DocumentType.DOCTYPE_PCB)
+        SaveDocument = get_editor_command("SaveDocument")
+        cmd = SaveDocument()
+        cmd.document.CopyFrom(doc)
+        try:
+            self.client.send(cmd, Empty)
+        except Exception as e:
+            raise AgentError(
+                category=ErrorCategory.IPC_ERROR,
+                message=f"Failed to save live board: {e}",
+            ) from e
+        return True
 
     def load_schematic(self, filepath: str) -> Dict[str, Any]:
         raise AgentError(
@@ -673,7 +697,7 @@ class IPCPCBBackend(KiCadBackend):
                 )
 
             elif t in (ActionType.LOAD_BOARD, ActionType.LOAD_DOCUMENT):
-                return self.load_board(p.get("filepath", p.get("path", "")))
+                return _ok(self.load_board(p.get("filepath", p.get("path", ""))))
 
             elif t in (ActionType.SAVE_BOARD, ActionType.SAVE_DOCUMENT):
                 self.save_board(p.get("filepath", p.get("path")))
