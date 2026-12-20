@@ -152,3 +152,59 @@ summary{font-size:18px}
 @media(max-width:420px){.features{grid-template-columns:1fr}figcaption{font-size:11px}}
 
 #practice[hidden], #playground[hidden]{display:none} #practice a.link{color:#fffcf7;text-decoration:underline}
+
+.lead{max-width:750px;margin-top:-14px}
+#inspector{border-bottom:1px solid var(--line)}
+.lab{background:var(--white);border-radius:15px;overflow:hidden;border:1px solid var(--line);box-shadow:0 16px 45px #5036180c}
+.labbar,.labfoot{display:flex;gap:16px;padding:18px 24px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.labbar{background:#183d35;color:var(--white)}
+.labbar strong{font:600 18px Space,sans-serif}
+.labbar span,.labfoot,.findings span{font:600 13px var(--mono)}
+.labbar span{margin-left:auto;color:#dbeee6}
+.labbar button{background:var(--white);color:#183d35;border-radius:6px;padding:10px 15px;font-weight:600}
+.labgrid{display:grid;grid-template-columns:36% 64%}
+.findings,.locator{min-width:0;padding:22px}
+.findings{border-right:1px solid var(--line)}
+.strips{display:flex;gap:5px;flex-wrap:wrap}
+.strips button{font-size:14px;font-weight:600;padding:9px 13px;border-radius:5px}
+.strips button[aria-pressed=true]{color:var(--white);background:var(--green)}
+#issues{margin-top:18px;min-height:312px}
+#issues button{width:100%;text-align:left;display:grid;gap:6px;border-left:3px solid transparent;padding:15px 12px;border-bottom:1px solid var(--line);line-height:1.35;font-size:15px}
+#issues button[aria-pressed=true]{background:#fae7d9;border-left-color:var(--rust)}
+.findings span{text-transform:uppercase;letter-spacing:.06em}
+.Error{color:#a22c09}.Warning{color:#855006}
+.locator{display:flex;flex-direction:column;gap:14px}
+.diagram{background-color:#f6f5ef;background-image:radial-gradient(#183d3526 .85px,transparent .85px);background-size:14px 14px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;min-height:235px;flex:1;overflow:hidden}
+#schView,#pcbView{position:relative;width:min(100%,570px)}
+#schView img,#pcbView svg{display:block;width:100%;height:auto}
+#pinPoint{position:absolute;top:50%;transform:translate(-50%,-50%);width:8%;aspect-ratio:1;border-radius:50%;border:2px solid var(--rust);box-shadow:0 0 0 8px #c2410c1f}
+.labtext{line-height:1.45;min-height:3em;font-size:15px}
+.labfoot{border-top:1px solid var(--line);color:var(--green)}
+.labfoot a{color:var(--rust)}
+.guidegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5%;margin-top:55px}
+.guidegrid h3{margin:14px 0}.guidegrid p,.limits p{font-size:16px}
+.limits{margin-top:12px}
+#ai blockquote{margin:36px 0 0;border-left:3px solid var(--rust);padding:8px 0 8px 22px;font:500 clamp(19px,2vw,27px)/1.4 Space,sans-serif;max-width:950px}
+#connect #clients{margin:26px 0 14px}
+#connect .setup:has(#register){display:grid;grid-template-columns:1fr 1fr;gap:4%}
+.setup>*{min-width:0}
+.setup{overflow-wrap:anywhere}
+.setup h3{margin-top:0}
+.setup input{margin-top:8px;border:1px solid #aea99e;border-radius:6px;padding:10px;width:100%;font:14px var(--mono);background:white;color:var(--ink)}
+.setup input[aria-invalid=true]{border-color:var(--rust)}
+.snippet{display:grid;background:#183d35;padding:15px;border-radius:7px;margin:14px 0;gap:10px;color:#fff}
+.snippet pre{font:14px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;margin:0;min-width:0}
+.snippet button{justify-self:end;color:var(--white);font-size:13px;border:1px solid #a4b5aa;border-radius:5px;padding:6px 12px}
+.snippet button:hover,.labbar button:hover{background:var(--rust);color:white}
+@media(max-width:1000px){.labgrid{grid-template-columns:40% 60%}.findings,.locator{padding:15px}.bar nav{gap:12px;font-size:13px}}
+@media(max-width:810px){
+.labgrid,.guidegrid,#connect .setup:has(#register){grid-template-columns:1fr;gap:0}
+#register{margin-top:25px}.guidegrid article+article{margin-top:15px}
+.labbar,.labfoot{padding:14px;gap:10px}.labbar span{margin-left:0;order:3;width:100%}
+.labbar strong{font-size:15px}.labbar button{padding:8px 10px;font-size:13px}
+.findings{border-right:0;border-bottom:1px solid var(--line)}
+#issues{min-height:0;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#issues button{font-size:13px;padding:9px 6px}.findings span{font-size:11px}
+.diagram{min-height:150px}.strips button{font-size:13px;padding:8px 9px}
+#connect .setup{padding:18px}.snippet{padding:12px}.snippet pre{font-size:13px}
+}

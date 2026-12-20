@@ -93,43 +93,133 @@ function choose(container,labels,onClick) {
   }
   return select;
 }
-const repo='https://github.com/tad12e/Agnet_kicad';
-const remoteGuides={
-  ChatGPT:['Check the <a class="link" href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">ChatGPT setup guide ↗</a> for workspace access.','Use a trusted HTTPS MCP server or supported secure tunnel. This beta provides no hosted endpoint.','For keyless review, copy the AI Plan prompt into a chat and paste its JSON reply back in KiCad.'],
-  Claude:['Open Claude’s connector settings and choose Add custom connector if available.','Enter KiCad Agent and your HTTPS server URL. Complete sign-in and review the tools.','Enable the connector in a chat and ask which KiCad tools are available.']
-};
-const configured = document.querySelector('meta[name=mcp-endpoint]').content.trim();
-let endpoint=configured;
-const selectClient=choose($('clients'),['ChatGPT','Claude','Cursor','Codex'],client=>{
-  const remote=remoteGuides[client];
-  const command=client==='Codex'?'codex mcp add kicad -- python /absolute/path/run_mcp_server.py --backend sexpr':JSON.stringify({mcpServers:{kicad:{command:'python',args:['/absolute/path/run_mcp_server.py','--backend','sexpr']}}});
-  const steps=remote || [
-    'Follow the <a class="link" href="'+repo+'#connect-an-ai-client">local installation guide ↗</a> and activate the Python environment.',
-    (client==='Cursor'?'Add this server to .cursor/mcp.json.':'Run this command in your terminal.')+' Replace the example path and use the Python executable from your environment.',
-    'Reload your client and check that the KiCad tools appear.'];
-  $('guide').innerHTML='<h3>'+client+(remote?' · Remote MCP':' · Local MCP')+'</h3><ol>'+steps.map(s=>'<li>'+s+'</li>').join('')+'</ol>'+
-    '<label for="value">'+(remote?'Your private MCP URL':client==='Cursor'?'Configuration':'Command')+'</label><div class="field"><input id="value"><button id="copy">Copy</button></div><p class="small" id="note"></p><a class="link" id="docs">Setup guide ↗</a>';
-  const input=$('value');
-  input.value=remote?endpoint:command;
-  input.placeholder='https://your-server.example/mcp';
-  $('docs').href=client==='ChatGPT'?'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt':repo+'#connect-an-ai-client';
-  $('note').textContent=remote && configured?'Copy this endpoint into your client. Only connect to a deployment you trust.':remote?'No hosted URL is configured. Use a trusted, isolated deployment. Localhost is unreachable from cloud clients. Availability depends on your workspace.':'Use --backend ipc to work with a running KiCad instance.';
-  input.oninput=()=>{if(remote) endpoint=input.value; $('copy').textContent='Copy'};
-  $('copy').onclick=async()=>{
-    if(remote){
-      try{
-        const url=new URL(input.value);
-        if(url.protocol!=='https:' || ['localhost','127.0.0.1','[::1]'].includes(url.hostname) || url.hostname.endsWith('.example'))throw Error();
-      }catch{
-        $('note').textContent='Enter the HTTPS MCP endpoint supplied by your server administrator. A local address cannot connect to ChatGPT or Claude.';
-        input.focus(); return;
-      }
-    }
-    try {await navigator.clipboard.writeText(input.value); $('copy').textContent='Copied'}
-    catch { input.select(); $('note').textContent='Selection ready. Press Ctrl+C or ⌘C to copy.' }
-  };
+// Replay a saved Orbit64 report. No project uploads or local network requests.
+const findings = [
+  ['ERC','Error','R1','Pin 2 is disconnected'],
+  ['ERC','Error','D1','Pin 2 is disconnected'],
+  ['Sync','Warning','D1','Pad 2 net mismatch'],
+  ['Sync','Warning','R1','Pad 2 net mismatch']
+];
+let currentIssue=0, filterBy='All', replayTimer;
+const selectView=choose($('views'),['Schematic','PCB','After repair'],view=>{
+  const ref=findings[currentIssue][2];
+  const pcb=view==='PCB', fixed=view==='After repair';
+  $('schView').hidden=pcb;
+  $('pcbView').hidden=!pcb;
+  $('pinPoint').hidden=fixed;
+  $('pinPoint').style.left=(ref==='D1'?71.28:28.72)+'%';
+  $('padPoint').setAttribute('cx',ref==='D1'?45.72:48.26);
+  $('padPoint').setAttribute('cy',ref==='D1'?19.05:25.4);
+  $('wirePic').src='assets/wire-'+(fixed?'after':'before')+'.png';
+  $('wirePic').alt=fixed?'Restored wire between R1 and D1':'Open pins on R1 and D1';
+  $('explain').textContent=fixed?'Verified example · 4 findings → 0. The missing wire was restored and a duplicate wire elsewhere was removed.':
+    pcb?ref+' pad 2 · Front copper. The board assigns both pads to Net-(D1-A). Check which design is current.':
+    ref+' pin 2 · The schematic leaves this pin open. Switch to PCB to check the saved pad assignment.';
 });
-selectClient('ChatGPT');
+function locateIssue(i){
+  currentIssue=i;
+  for(const b of $('issues').children)b.setAttribute('aria-pressed',Number(b.dataset.issue)===i);
+  selectView(findings[i][0]==='Sync'?'PCB':'Schematic');
+}
+function displayIssues(){
+  $('issues').replaceChildren();
+  findings.forEach(([source,level,ref,description],i)=>{
+    if(filterBy!=='All' && source!==filterBy)return;
+    const b=document.createElement('button');
+    b.dataset.issue=i;
+    b.innerHTML='<span class="'+level+'">'+level+' · '+source+'</span><strong>'+ref+' &nbsp; '+description+'</strong>';
+    b.onclick=()=>locateIssue(i);
+    $('issues').append(b);
+  });
+  locateIssue(Number($('issues').firstElementChild.dataset.issue));
+}
+const selectFilter=choose($('scanTypes'),['All','ERC','Sync'],label=>{filterBy=label;displayIssues()});
+selectFilter('All');
+$('replay').onclick=()=>{
+  const steps=['Reading saved Orbit 64 example…','ERC · 2 open pins','DRC · 0 board rule violations','Sync · 2 net mismatches','2 errors · 2 warnings'];
+  clearTimeout(replayTimer);
+  $('replay').disabled=true;
+  $('issues').replaceChildren();
+  $('scanTypes').inert=true;
+  $('views').inert=true;
+  $('explain').textContent='Replaying recorded results from the practice board.';
+  $('schView').hidden=$('pcbView').hidden=true;
+  let i=0;
+  function tick(){
+    $('scanState').textContent=steps[i++];
+    if(i<steps.length){replayTimer=setTimeout(tick,reduced.matches?120:610);return}
+    selectFilter('All');
+    $('scanTypes').inert=$('views').inert=false;
+    $('replay').disabled=false;
+  }
+  tick();
+};
+const repo='https://github.com/tad12e/Agnet_kicad';
+const setupSteps=[
+  'git clone '+repo+'.git',
+  'Set-Location Agnet_kicad',
+  'py -3.13 -m venv .venv',
+  '.\\.venv\\Scripts\\python.exe -m pip install -e ".[dev]"',
+  '.\\.venv\\Scripts\\python.exe -B scripts/check_mcp_engineering.py'
+].join('\n');
+function snippet(container,text){
+  const line=document.createElement('div');
+  line.className='snippet';
+  const code=document.createElement('pre');
+  code.tabIndex=0;
+  code.textContent=text;
+  const copy=document.createElement('button');
+  copy.textContent='Copy';
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(code.textContent);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1800)}
+    catch{const range=document.createRange();range.selectNodeContents(code);const sel=getSelection();sel.removeAllRanges();sel.addRange(range);copy.textContent='Ctrl+C'}
+  };
+  line.append(code,copy);
+  container.append(line);
+  return code;
+}
+let rootPath='C:\\projects\\Agnet_kicad';
+const selectClient=choose($('clients'),['Codex','Cursor','Claude Desktop','ChatGPT','Local HTTP'],client=>{
+  const el=$('guide');
+  if(client==='ChatGPT'){
+    el.innerHTML='<h3>ChatGPT · Remote MCP</h3><p>There is no hosted KiCad Agent endpoint in this beta. The website address and a local stdio command won’t work as a ChatGPT server URL.</p><ol><li>Check that your workspace allows custom MCP connections. Obtain a trusted, authenticated HTTPS MCP endpoint or a supported secure tunnel from your administrator.</li><li>Open <a class="link" href="https://chatgpt.com/plugins">ChatGPT Plugins ↗</a>, choose <strong>+ → Add custom MCP server</strong> and give the server a name.</li><li>Under Connection, enter your endpoint or select Tunnel. Review permissions, authorize and check which tools appear. Remote tools run where the server runs.</li></ol><a class="link" href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">Official connection guide ↗</a><p class="small">No remote server? <a class="link" href="#ai">Use Copy prompt in AI Plan</a> to review supported repairs with ChatGPT today.</p>';
+    return;
+  }
+  const http=client==='Local HTTP';
+  el.innerHTML='<div><h3>1. Install locally</h3><p class="small">Use PowerShell with Git, Python 3.13 and KiCad 10. Run from the folder where you want the source. Already cloned it? Start in the repository and skip the first two lines.</p><div id="installCode"></div><p class="small">The test creates a temporary circuit. Look for “Source unchanged”.</p></div><div id="register"></div>';
+  snippet($('installCode'),setupSteps);
+  const target=$('register');
+  if(http){
+    target.innerHTML='<h3>2. Start the demo</h3><p class="small">In the same repository, run these commands and leave the terminal open.</p>';
+    snippet(target,'.\\.venv\\Scripts\\python.exe -m pip install -e ".[web]"\n.\\.venv\\Scripts\\python.exe -B src/kicad_agent/api/server.py');
+    target.insertAdjacentHTML('beforeend','<p class="small">Use this Streamable HTTP address in a compatible client on the same computer.</p>');
+    snippet(target,'http://127.0.0.1:8080/mcp');
+    target.insertAdjacentHTML('beforeend','<p class="small">Ask for the available templates. This unauthenticated demo offers three tools for examples and drafts only. Keep it on loopback. It cannot edit your desktop project.</p>');
+    return;
+  }
+  const codex=client==='Codex', cursor=client==='Cursor';
+  const location=codex?'Run this command in PowerShell, then start a new Codex session.':
+    'Merge this entry into '+(cursor?'.cursor/mcp.json in your project':'%APPDATA%\\Claude\\claude_desktop_config.json')+' without overwriting existing servers. Restart the client.';
+  target.innerHTML='<h3>2. Connect '+client+'</h3><label for="rootPath">Absolute Windows folder containing run_mcp_server.py</label><input id="rootPath" spellcheck="false"><p class="small">'+location+'</p><div id="clientCode"></div><p class="small">Ask the client to call <strong>session_info</strong>. Expect file mode (sexpr). Work on a copy, since local tools can edit files immediately.</p><a class="link" href="'+repo+'#connect-an-ai-client">Local MCP guide ↗</a>';
+  const code=snippet($('clientCode'),'');
+  const root=$('rootPath');
+  root.value=rootPath;
+  function update(){
+    rootPath=root.value;
+    const path=rootPath.trim().replaceAll('/','\\').replace(/\\+$/,'');
+    const valid=/^[a-z]:\\[^"<>|?*\r\n]+$/i.test(path);
+    root.setAttribute('aria-invalid',String(!valid));
+    if(!valid){code.textContent='Enter a folder such as C:\\projects\\Agnet_kicad';code.nextElementSibling.disabled=true;return}
+    code.nextElementSibling.disabled=false;
+    const python=path+'\\.venv\\Scripts\\python.exe', server=path+'\\run_mcp_server.py';
+    const quote=value=>"'"+value.replaceAll("'","''")+"'";
+    code.textContent=codex?'codex mcp add kicad -- '+quote(python)+' -B '+quote(server)+' --backend sexpr':
+      JSON.stringify({mcpServers:{kicad:{command:python,args:['-B',server,'--backend','sexpr']}}},null,2);
+  }
+  root.oninput=update;
+  update();
+});
+selectClient('Codex');
 document.querySelectorAll('[data-client]').forEach(a=>a.onclick=()=>selectClient(a.dataset.client));
 if (['localhost','127.0.0.1'].includes(location.hostname)) {
 $('playground').hidden=false;
@@ -218,4 +308,3 @@ $('playTour').onclick=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 document.querySelectorAll('a[href="#plugin"]').forEach(link=>link.addEventListener('click',()=>$('plugin').open=true));
-
