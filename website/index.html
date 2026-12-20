@@ -8,8 +8,8 @@
 <meta name="description" content="Inspect saved designs locally in KiCad 10, explore the six-layer Orbit 64 example and learn how to connect an MCP client.">
 <link rel="icon" href="assets/mark.svg">
 <link rel="preload" as="font" href="assets/space-grotesk.woff2" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="clay.css?v=inspector1">
-<script defer src="clay.js?v=inspector1"></script>
+<link rel="stylesheet" href="clay.css?v=scan2">
+<script defer src="clay.js?v=scan2"></script>
 </head>
 <body id="top">
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -20,7 +20,7 @@
 </svg>
 <header><div class="wrap bar">
 <a class="brand" href="#top"><img src="assets/mark.svg" alt="">KiCad Agent</a>
-<nav id="nav"><a href="#inspector">Visual debug</a><a href="#ai">AI Review</a><a href="#examples">Examples</a><a href="#connect">MCP setup</a><a href="https://github.com/tad12e/Agnet_kicad#connect-an-ai-client">Docs <svg><use href="#ext"/></svg></a></nav>
+<nav id="nav"><a href="#inspector">Scan demo</a><a href="#ai">AI Review</a><a href="#examples">Examples</a><a href="#connect">MCP setup</a><a href="https://github.com/tad12e/Agnet_kicad#connect-an-ai-client">Docs <svg><use href="#ext"/></svg></a></nav>
 <a class="git" href="https://github.com/tad12e/Agnet_kicad"><img src="assets/github.svg" alt="">GitHub <svg><use href="#ext"/></svg></a>
 <button id="menu" aria-expanded="false" aria-controls="nav" aria-label="Toggle navigation">☰</button>
 </div></header>
@@ -31,7 +31,7 @@
 <div class="label"><i></i> Windows beta &nbsp; / &nbsp; KiCad 10</div>
 <h1>Check your PCB.<br><em>Find the fault.</em></h1>
 <p>Trace a broken connection, compare your schematic and board, and preview repairs inside KiCad. Local checks work without an AI account.</p>
-<div class="actions"><a class="primary" href="downloads/kicad-agent.zip" download>Download plugin <svg><use href="#arrow"/></svg></a><a class="secondary" href="#inspector"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Try the visualizer</a></div>
+<div class="actions"><a class="primary" href="downloads/kicad-agent.zip" download>Download plugin <svg><use href="#arrow"/></svg></a><a class="secondary" href="#inspector"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Watch the scan</a></div>
 </div>
 <div class="visual">
 <div class="viewer" id="viewer">
@@ -49,9 +49,24 @@
 <a href="#connect" data-client="Cursor"><svg viewBox="0 0 24 24" class="logo"><path fill="currentColor" stroke="none" d="M12 0 23 6v12l-11 6-11-6V6zm0 1.9L3.5 6.6l14 8L12 21.8l9.3-5V7.1zM2.8 8.2v8.7l8 4.4z"/></svg>Cursor</a>
 <a href="#connect" data-client="Codex"><svg class="logo" viewBox="0 0 24 24"><rect x="1.5" y="2.5" width="21" height="19" rx="6"/><path d="m6 8 4 4-4 4m7-1h5"/></svg>Codex</a></div></div>
 <section class="wrap block" id="inspector">
-<div class="label">Design Inspector &nbsp; / &nbsp; Interactive example</div>
-<h2>See where the wire breaks.</h2>
-<p class="lead">Pick a finding to locate it on the schematic or PCB. This replay uses a saved Orbit 64 scan. Your files stay on your computer.</p>
+<div class="label">Design Inspector &nbsp; / &nbsp; Inside KiCad 10</div>
+<h2>One missing wire.<br><em>Four clues.</em></h2>
+<p class="lead">Can you spot the gap on a six-layer board with 149 components? Watch Design Inspector trace two open pins and two net mismatches back to R1 and D1.</p>
+<div class="cinema">
+  <div class="filmhead"><span>Orbit 64 &nbsp; / &nbsp; Plugin recording</span><a href="#scanLab">Try it yourself ↓</a></div>
+  <video id="scanFilm" controls playsinline muted preload="none" poster="assets/scan-board.png" aria-label="Recorded KiCad scan and visual debugging on Orbit 64" aria-describedby="filmStory" src="assets/orbit-scan.mp4"></video>
+  <p id="filmStory">Recorded on Windows with the KiCad 10 plugin. Waits shortened. The board passes DRC, but the schematic leaves two pins open. Selecting a finding reveals the gap in Visual Debug.</p>
+  <div class="stills">
+    <a href="assets/scan-board.png"><img loading="lazy" src="assets/scan-board.png" alt="Orbit 64 copper map beside the Inspector"><span>01 &nbsp; Scan the board ↗</span></a>
+    <a href="assets/scan-net.png"><img loading="lazy" src="assets/scan-net.png" alt="Visual Debug tracing the connection on the PCB"><span>02 &nbsp; Trace the net ↗</span></a>
+    <a href="assets/scan-pins.png"><img loading="lazy" src="assets/scan-pins.png" alt="Visual Debug focused on an unconnected schematic pin"><span>03 &nbsp; Find the open pin ↗</span></a>
+  </div>
+</div>
+<div id="scanLab">
+<div class="label">Interactive practice &nbsp; / &nbsp; Saved scan</div>
+<h3>Follow the fault yourself.</h3>
+<p>Choose a finding, zoom in and drag to explore. Select Compare to slide between the broken and repaired schematic. This example runs in your browser.</p>
+</div>
 <div class="lab">
   <div class="labbar"><strong>Orbit64.kicad_pcb</strong><span id="scanState" role="status">2 errors · 2 warnings</span><button id="replay">Replay scan ↻</button></div>
   <div class="labgrid">
@@ -61,10 +76,12 @@
     </div>
     <div class="locator">
       <div class="strips" id="views" aria-label="View selected finding"></div>
-      <div class="diagram">
-        <div id="schView"><img id="wirePic" width="390" height="210" src="assets/wire-before.png" alt="Gap between resistor R1 and LED D1"><span id="pinPoint" aria-hidden="true"></span></div>
+      <div class="diagram" id="scope" tabindex="0" aria-label="Design detail. Zoom in and drag or use the arrow keys to pan.">
+        <div id="schView"><img id="wirePic" width="390" height="210" src="assets/wire-before.png" alt="Gap between resistor R1 and LED D1"><img id="repaired" hidden src="assets/wire-after.png" alt="Repaired connection"><span id="divider" hidden></span><span id="pinPoint" aria-hidden="true"></span></div>
         <div id="pcbView" hidden><svg role="img" aria-label="Orbit 64 front copper, highlighted pad on the D1 and R1 net" viewBox="29 13 36 19.38"><image href="assets/Orbit64-F_Cu.svg" width="177.8" height="132.08"/><circle id="padPoint" r="1.65" stroke-width=".34" stroke="#c2410c" fill="#ff802944"/></svg></div>
       </div>
+      <div class="magnify"><output id="zoomValue">100%</output><button id="less" aria-label="Zoom out">−</button><button id="more" aria-label="Zoom in">+</button><button id="fitImage">Fit</button></div>
+      <label id="compareBox" hidden>Broken <input id="wipe" type="range" min="0" max="100" value="50" aria-label="Reveal repaired wire"> Repaired</label>
       <div class="labtext" id="explain" aria-live="polite"></div>
     </div>
   </div>

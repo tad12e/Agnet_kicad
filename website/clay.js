@@ -101,18 +101,57 @@ const findings = [
   ['Sync','Warning','R1','Pad 2 net mismatch']
 ];
 let currentIssue=0, filterBy='All', replayTimer;
-const selectView=choose($('views'),['Schematic','PCB','After repair'],view=>{
+
+const scopeBox=$('scope');
+let scale=1, dx=0, dy=0, drag=null;
+function magnify(value){
+  scale=Math.max(1,Math.min(4,value));
+  const image=$('schView').hidden?$('pcbView'):$('schView');
+  const bound=(v,size)=>Math.sign(v)*Math.min(Math.abs(v),size*(scale-1)/2);
+  dx=bound(dx,image.offsetWidth);
+  dy=bound(dy,image.offsetHeight);
+  image.style.transform='translate('+dx+'px,'+dy+'px) scale('+scale+')';
+  scopeBox.classList.toggle('zoomed',scale>1);
+  $('zoomValue').textContent=Math.round(scale*100)+'%';
+  $('less').disabled=scale===1;
+  $('more').disabled=scale===4;
+}
+$('more').onclick=()=>magnify(scale+.5);
+$('less').onclick=()=>magnify(scale-.5);
+$('fitImage').onclick=()=>magnify(1);
+scopeBox.onpointerdown=e=>{
+  if(scale===1)return;
+  drag=[e.clientX-dx,e.clientY-dy];
+  scopeBox.setPointerCapture(e.pointerId);
+};
+scopeBox.onpointermove=e=>{
+  if(!drag)return;
+  dx=e.clientX-drag[0];dy=e.clientY-drag[1];magnify(scale);
+};
+scopeBox.onlostpointercapture=()=>{drag=null};
+scopeBox.onkeydown=e=>{
+  const move={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowDown:[0,-1],ArrowUp:[0,1]}[e.key];
+  if(move&&scale>1){e.preventDefault();dx+=move[0]*32;dy+=move[1]*32;magnify(scale)}
+};
+$('wipe').oninput=()=>{
+  const pos=$('wipe').value;
+  $('repaired').style.clipPath='inset(0 '+(100-pos)+'% 0 0)';
+  $('divider').style.left=pos+'%';
+  $('wipe').setAttribute('aria-valuetext',pos+'% repaired');
+};
+const selectView=choose($('views'),['Schematic','PCB','Compare'],view=>{
   const ref=findings[currentIssue][2];
-  const pcb=view==='PCB', fixed=view==='After repair';
+  const pcb=view==='PCB', fixed=view==='Compare';
   $('schView').hidden=pcb;
   $('pcbView').hidden=!pcb;
   $('pinPoint').hidden=fixed;
   $('pinPoint').style.left=(ref==='D1'?71.28:28.72)+'%';
   $('padPoint').setAttribute('cx',ref==='D1'?45.72:48.26);
   $('padPoint').setAttribute('cy',ref==='D1'?19.05:25.4);
-  $('wirePic').src='assets/wire-'+(fixed?'after':'before')+'.png';
-  $('wirePic').alt=fixed?'Restored wire between R1 and D1':'Open pins on R1 and D1';
-  $('explain').textContent=fixed?'Verified example · 4 findings → 0. The missing wire was restored and a duplicate wire elsewhere was removed.':
+  $('repaired').hidden=$('divider').hidden=$('compareBox').hidden=!fixed;
+  if(fixed){$('wipe').value=50;$('wipe').oninput()}
+  magnify(1);
+  $('explain').textContent=fixed?'Drag right to restore the connection between R1 and D1. The practice project also includes a duplicate wire elsewhere.':
     pcb?ref+' pad 2 · Front copper. The board assigns both pads to Net-(D1-A). Check which design is current.':
     ref+' pin 2 · The schematic leaves this pin open. Switch to PCB to check the saved pad assignment.';
 });
@@ -142,6 +181,9 @@ $('replay').onclick=()=>{
   $('issues').replaceChildren();
   $('scanTypes').inert=true;
   $('views').inert=true;
+  $('compareBox').hidden=true;
+  magnify(1);
+  document.querySelector('.magnify').inert=true;
   $('explain').textContent='Replaying recorded results from the practice board.';
   $('schView').hidden=$('pcbView').hidden=true;
   let i=0;
@@ -150,6 +192,7 @@ $('replay').onclick=()=>{
     if(i<steps.length){replayTimer=setTimeout(tick,reduced.matches?120:610);return}
     selectFilter('All');
     $('scanTypes').inert=$('views').inert=false;
+    document.querySelector('.magnify').inert=false;
     $('replay').disabled=false;
   }
   tick();
