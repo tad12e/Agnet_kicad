@@ -208,3 +208,30 @@ summary{font-size:18px}
 .diagram{min-height:150px}.strips button{font-size:13px;padding:8px 9px}
 #connect .setup{padding:18px}.snippet{padding:12px}.snippet pre{font-size:13px}
 }
+
+#inspector h2 em{color:var(--rust);font-style:normal}
+.cinema{background:#11171f;color:var(--white);border-radius:20px;overflow:hidden;box-shadow:0 22px 54px #34231423}
+.filmhead,.stills{display:flex;gap:16px;padding:20px 2.5%;align-items:center;justify-content:space-between}
+.filmhead{font:600 14px var(--mono);flex-wrap:wrap;color:#96dfc7}
+.filmhead a{color:var(--white);text-decoration:underline;text-underline-offset:4px}
+#scanFilm{display:block;width:100%;aspect-ratio:1490/760;background:#15181e}
+#filmStory{font-size:15px;color:#d4dbdf;margin:20px 2.5% 0;max-width:85ch}
+.stills a{flex:1;color:inherit;font-size:15px;font-weight:600}
+.stills img{display:block;width:100%;aspect-ratio:1490/760;border:1px solid #53606a;border-radius:8px;margin-bottom:10px}
+.stills a:is(:hover,:focus-visible) img{border-color:#96dfc7}
+#scanLab{padding-top:64px}
+#scanLab h3{font-size:clamp(30px,4vw,54px);letter-spacing:-.045em;margin:14px 0}
+#scanLab p{max-width:730px}
+#scope.zoomed{cursor:grab;touch-action:none}
+#scope.zoomed:active{cursor:grabbing}
+#scope *{pointer-events:none;user-select:none}
+#repaired{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}
+#divider{position:absolute;top:0;height:100%;width:2px;left:50%;background:var(--rust)}
+#schView img[hidden],#compareBox[hidden]{display:none}
+#compareBox,.magnify{display:flex;align-items:center;gap:10px;font:600 14px var(--mono)}
+#compareBox input{flex:1;min-width:0;accent-color:var(--rust)}
+.magnify{justify-content:flex-end}
+.magnify button{padding:7px 12px;background:var(--paper);border:1px solid var(--line);border-radius:6px}
+.magnify button:disabled{opacity:.45}
+.magnify output{margin-right:auto}
+@media(max-width:650px){.filmhead,.stills{padding:15px}.stills{flex-direction:column;align-items:stretch}.stills a{display:flex;align-items:center;gap:12px;font-size:13px}.stills img{width:40%;margin:0}#filmStory{margin:14px 15px 0;font-size:14px}}
