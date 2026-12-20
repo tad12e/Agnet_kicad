@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mcp-endpoint" content="">
+<title>KiCad Agent — Design Inspector for KiCad 10</title>
+<meta name="description" content="Inspect saved designs locally in KiCad 10, explore the six-layer Orbit 64 example and learn how to connect an MCP client.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="preload" as="font" href="assets/space-grotesk.woff2" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="clay.css">
+<script defer src="clay.js"></script>
+</head>
+<body id="top">
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="ext" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+<symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+<symbol id="stack" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zm-10 10 10 5 10-5M2 17l10 5 10-5"/></symbol>
+</svg>
+<header><div class="wrap bar">
+<a class="brand" href="#top"><img src="assets/mark.svg" alt="">KiCad Agent</a>
+<nav id="nav"><a href="#tour">How it works</a><a href="#practice">Try it</a><a href="#examples">Examples</a><a href="#connect">Connect</a><a href="https://github.com/tad12e/Agnet_kicad#connect-an-ai-client">Docs <svg><use href="#ext"/></svg></a></nav>
+<a class="git" href="https://github.com/tad12e/Agnet_kicad"><img src="assets/github.svg" alt="">GitHub <svg><use href="#ext"/></svg></a>
+<button id="menu" aria-expanded="false" aria-controls="nav" aria-label="Toggle navigation">☰</button>
+</div></header>
+<main>
+<section class="hero"><canvas id="wave" aria-hidden="true"></canvas>
+<div class="wrap stage">
+<div class="intro">
+<div class="label"><i></i> Windows beta &nbsp; / &nbsp; KiCad 10</div>
+<h1>Check your PCB.<br><em>Find the fault.</em></h1>
+<p>Trace a broken connection, compare your schematic and board, and preview repairs inside KiCad. Local checks work without an AI account.</p>
+<div class="actions"><a class="primary" href="downloads/kicad-agent.zip" download>Download plugin <svg><use href="#arrow"/></svg></a><a class="secondary" href="#plugin"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8z"/></svg>Install guide</a></div>
+</div>
+<div class="visual">
+<div class="viewer" id="viewer">
+<button id="inspect" aria-label="Enlarge Orbit 64 board"><img id="board" src="assets/orbit.png" width="1400" height="1040" alt="Orbit 64 LED panel with two banks of shift registers"></button>
+<div id="layers" hidden></div>
+</div>
+<div class="caption"><span id="part">Orbit 64 &nbsp; / &nbsp; 6 layers</span>
+<div class="switch"><button id="assembled" aria-pressed="true"><svg><use href="#cube"/></svg>Board</button><button id="explode" aria-pressed="false"><svg><use href="#stack"/></svg>Layers</button></div>
+</div>
+</div>
+</div></section>
+<div class="clients"><div class="wrap rail"><span class="label">Connect with</span>
+<a href="#connect" data-client="ChatGPT"><img src="assets/openai.svg" alt="">ChatGPT</a>
+<a href="#connect" data-client="Claude"><img src="assets/claude.svg" alt="">Claude</a>
+<a href="#connect" data-client="Cursor"><svg viewBox="0 0 24 24" class="logo"><path fill="currentColor" stroke="none" d="M12 0 23 6v12l-11 6-11-6V6zm0 1.9L3.5 6.6l14 8L12 21.8l9.3-5V7.1zM2.8 8.2v8.7l8 4.4z"/></svg>Cursor</a>
+<a href="#connect" data-client="Codex"><svg class="logo" viewBox="0 0 24 24"><rect x="1.5" y="2.5" width="21" height="19" rx="6"/><path d="m6 8 4 4-4 4m7-1h5"/></svg>Codex</a></div></div>
+<section class="wrap block" id="tour">
+<div class="label">01 &nbsp; / &nbsp; Design walkthrough</div>
+<h2>Follow the copper.</h2>
+<div class="columns">
+<div>
+<p>“Turn a 9 V input into a 5 V supply.” Walk through the real LM7805 example, from its parts list to the assembled board.</p>
+<div id="steps"></div>
+</div>
+<figure class="drawing">
+<button id="expandStep" aria-label="Enlarge design stage"><img id="stageImage" src="assets/regulator.svg#svgView(viewBox(53,53,109,56))" alt="Regulator schematic"></button>
+<figcaption><span id="stepText" aria-live="polite"></span><button id="playTour">Play all ▷</button></figcaption>
+</figure>
+</div>
+<div class="features">
+<div><strong>Trace a net</strong><p>Follow an output pin to every connected part on a local schematic.</p></div>
+<div><strong>Preview a fix</strong><p>Inspect proposed wire changes before saving a repaired copy.</p></div>
+<div><strong>Inspect a layout</strong><p>Open the PCB in KiCad or explore individual copper layers on Orbit 64.</p></div>
+<div><strong>Check the result</strong><p>Review electrical and design rule findings, including differences between the schematic and board.</p></div>
+</div>
+</section>
+<section class="modes"><div class="wrap block">
+<div class="label">02 &nbsp; / &nbsp; How it works</div><h2>Where do you want to work?</h2>
+<div class="columns">
+<div><div class="label">Local · Available</div><h3>On your computer</h3>
+<p>Inspect the current board offline with the plugin. For AI tools, connect a local MCP client to the Python server or configure a provider inside KiCad.</p>
+<a class="link" href="#plugin">Install the plugin ↓</a></div>
+<div><div class="label">Remote · Preview</div><h3>From your AI assistant</h3>
+<p>The HTTP demo lists templates, prepares draft files and shares example downloads. A hosted endpoint for ChatGPT and Claude is pending.</p>
+<a class="link" href="#connect" data-client="ChatGPT">See the ChatGPT steps ↓</a></div>
+</div>
+<div class="flow"><span>AI client</span><i></i><span>MCP server</span><i></i><span>KiCad files</span><i></i><span>Review</span></div>
+</div></section>
+<section class="wrap block" id="connect">
+<div class="label">03 &nbsp; / &nbsp; Connect</div>
+<h2>Bring your assistant.</h2>
+<div class="columns">
+<div><p>Choose your AI client to see how it connects to KiCad through the Model Context Protocol (MCP).</p>
+<div class="choices" id="clients"></div>
+<p class="small">Remote tools work on the server. For a project open on your desktop, use a local client with KiCad IPC.</p>
+</div>
+<div class="panel" aria-live="polite" id="guide"></div>
+</div></section>
+<section class="dark" id="practice"><div class="wrap block">
+<div class="label">04 &nbsp; / &nbsp; Practice project</div><h2>Find the missing wire.</h2>
+<div class="columns"><div><p>Open the extracted Orbit 64 practice board. Run Scan design to find two disconnected pins and two schematic mismatches. In Repairs, verify both suggested edits before applying them.</p>
+<a class="primary" href="downloads/Orbit64-Repair-Lab.zip" download>Download practice project ↓</a></div>
+<div><h3>Compare your results</h3><p>Check the four findings in our example report. This exercise uses a deliberately damaged copy of the board.</p>
+<a class="link" href="downloads/Orbit64-inspection.html">View inspection report ↗</a></div></div></div></section>
+<section class="dark" id="playground" hidden><div class="wrap block">
+<div class="label">04 &nbsp; / &nbsp; Playground</div><h2>From prompt to PCB.</h2>
+<div class="columns">
+<form id="build"><p>Pick a starting point or describe a circuit. The playground matches your request to one of four templates. The NE555 draft has known findings. Op-amp, LDO and USB-C previews have incomplete wiring and unverified KiCad files.</p>
+<div class="choices" id="presets"></div>
+<textarea id="prompt" maxlength="1200" required aria-label="Circuit description" rows="4">Design a 5 V LED flasher using an NE555 timer.</textarea>
+<button class="primary" id="run">Generate project <svg><use href="#arrow"/></svg></button></form>
+<div class="preview"><div class="switch"><button data-type="pcb" aria-pressed="true">PCB</button><button data-type="sch" aria-pressed="false">Schematic</button></div>
+<button id="zoom" aria-label="Enlarge circuit preview"><img id="result" src="assets/regulator-front.png" loading="lazy" alt="Example LM7805 voltage regulator"></button>
+<div id="status" role="status">Example · LM7805 regulator</div>
+<div id="files" hidden><a id="pcb">Download PCB ↓</a><a id="sch">Download schematic ↓</a></div></div>
+</div></div></section>
+<section class="wrap block" id="examples"><div class="label">05 &nbsp; / &nbsp; Examples</div>
+<h2>Open the real files.</h2>
+<div class="columns gallery">
+<article><a href="downloads/Orbit64.zip" download><img src="assets/orbit.png" loading="lazy" alt="Orbit 64 panel"><h3>Orbit 64 <span>↓</span></h3></a>
+<p>64 LEDs · 149 components · 6 layers</p><a class="link" href="https://github.com/tad12e/Agnet_kicad/tree/main/examples/orbit64">Pin map and verification reports ↗</a></article>
+<article><a href="downloads/regulator.zip" download><img loading="lazy" src="assets/regulator-front.png" alt="5 V regulator"><h3>5 V regulator <span>↓</span></h3></a><p>LM7805 · 5 components · 2 layers</p><a class="link" href="https://github.com/tad12e/Agnet_kicad/tree/main/examples/regulators">Explore the regulator family ↗</a></article>
+</div><p class="small">Extract a ZIP and open the .kicad_pro file in KiCad 10. These are unbuilt examples for review. Orbit 64 is a custom design outside the playground templates.</p>
+<details id="plugin"><summary>Install Design Inspector on Windows</summary>
+<p>Keep the <a class="link" href="downloads/kicad-agent.zip" download>plugin ZIP</a> intact. In KiCad 10, use Plugin and Content Manager → Install from File. Apply changes and restart KiCad. Avoid installing twice if you already have a manual copy.</p>
+<p>Open a saved board in PCB Editor. Choose Tools → External Plugins → KiCad Design Inspector. Press F1 for setup checks and F5 to scan. Start on a copy. Single-sheet wire repairs require your approval. Inspect changes before fabrication.</p>
+<p><a class="link" href="https://github.com/tad12e/Agnet_kicad/releases/tag/v1.7.1-beta.1">Beta 1.7.1 release notes ↗</a> &nbsp; <a class="link" href="https://github.com/tad12e/Agnet_kicad/blob/main/INSPECTOR.md">User guide ↗</a></p></details>
+</section>
+<section class="wrap faq" id="faq">
+<div class="label">06 &nbsp; / &nbsp; FAQ</div><h2>Before you start.</h2>
+<details><summary>Is KiCad Agent free?</summary><p>The source and example projects are free to download. Your AI provider may charge for its service.</p></details>
+<details><summary>Can I connect my ChatGPT account today?</summary><p>You can copy a prompt from Repairs → AI Plan and paste the reply back without an API key. A direct ChatGPT MCP connection requires a compatible workspace and a reachable endpoint or supported tunnel. This site offers downloads only. A ChatGPT subscription does not supply a Gemini or Anthropic API key for the desktop plugin.</p></details>
+<details><summary>Which version of KiCad should I use?</summary><p>Use KiCad 10 with its standard libraries to open the examples and run the plugin.</p></details>
+<details><summary>Can it edit an existing PCB?</summary><p>Local MCP tools can write directly to selected files. Work on a backup copy. The HTTP demo cannot control your desktop.</p></details>
+<details><summary>Where do my files go?</summary><p>Offline inspection stays on your computer. The optional local playground writes drafts on the machine running it. AI providers may receive project details during a chat. Only share designs you have permission to send.</p></details>
+<details><summary>Are these boards ready to manufacture?</summary><p>No. Check component ratings, connectivity, footprints and fabrication rules. Run ERC and DRC in KiCad and review the results before ordering.</p></details>
+</section>
+<div class="wrap contribute"><h3>Help improve KiCad Agent.</h3><a class="primary" href="https://github.com/tad12e/Agnet_kicad">Contribute on GitHub ↗</a></div></main>
+<footer><div class="wrap bar"><a class="brand" href="#top"><img src="assets/mark.svg" alt="">KiCad Agent</a><a href="https://github.com/tad12e/Agnet_kicad/issues">Report an issue ↗</a><a href="#top">Back to top ↑</a></div></footer>
+<dialog><button id="close" aria-label="Close preview">×</button><img alt="" id="large"></dialog>
+</body></html>
+
+
